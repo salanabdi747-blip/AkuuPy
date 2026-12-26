@@ -1,0 +1,5 @@
+# AkuuPy 0.3.0 has no third-party runtime or test dependencies.
+# It uses only the Python standard library and requires Python 3.12+
+# (developed and tested on Python 3.14.2).
+#
+# Running `pip install -r requirements.txt` is a safe no-op.

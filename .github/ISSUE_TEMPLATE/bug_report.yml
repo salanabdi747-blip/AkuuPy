@@ -1,0 +1,70 @@
+name: Bug report
+description: Report a reproducible bug in the AkuuPy language, CLI, examples, or documentation.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve AkuuPy.
+
+        **Do not report security vulnerabilities here.** Read `SECURITY.md` in the repository and use GitHub's private vulnerability reporting. Public issues must not contain exploit details, credentials, or private data.
+  - type: input
+    id: akuupy-version
+    attributes:
+      label: AkuuPy version
+      description: Output of `python main.py --version`.
+      placeholder: akuupy 0.3.0
+    validations:
+      required: true
+  - type: input
+    id: python-version
+    attributes:
+      label: Python version and operating system
+      description: Output of `python --version` plus your OS (for example Windows 11, Ubuntu 24.04, macOS 15).
+      placeholder: Python 3.14.2 on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Provide the smallest `.ak` program, command, or API snippet that shows the problem. Replace any private data.
+      render: akuupy
+      placeholder: |
+        # Command
+        python main.py run repro.ak
+
+        # repro.ak
+        daabac("hello")
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead? Include the full error text and exit code if applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Related issues, workarounds, or anything else that might help. Do not include secrets or personal data.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues for a duplicate report.
+          required: true
+        - label: I reproduced this with the 0.3.x source and the details above are minimal and sanitized.
+          required: true
+        - label: This is not a security vulnerability report.
+          required: true

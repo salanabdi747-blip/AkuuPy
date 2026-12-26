@@ -1,0 +1,5 @@
+# Keep repository text files normalized to LF on every platform.
+* text=auto eol=lf
+
+# Expected-output blocks in README.md intentionally show trailing spaces.
+README.md whitespace=-trailing-space
