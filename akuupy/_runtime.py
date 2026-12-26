@@ -281,6 +281,7 @@ class _Frame:
     source_lines: tuple[str, ...] = ()
     owner_class: "AkuuClass | None" = None
     instance: "AkuuInstance | None" = None
+    column: int | None = None
 
 
 class _ReturnSignal(Exception):

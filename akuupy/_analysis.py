@@ -3,8 +3,8 @@
 The interpreter parses translated code with :func:`ast.parse`, then runs the
 two passes in this module before any user code executes:
 
-* :class:`_Validator` rejects syntax-tree features outside the supported 0.3
-  subset and blocks private/dunder attribute access.
+* :class:`_Validator` rejects syntax-tree features outside the supported
+  AkuuPy subset and blocks private/dunder attribute access.
 * :class:`_ScopeAnalyzer` computes Python-style lexical bindings (locals,
   globals, nonlocals, and free variables) for every function, including
   methods defined in classes.

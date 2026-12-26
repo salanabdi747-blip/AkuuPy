@@ -8,8 +8,16 @@ Public API
     Validate, analyze, and execute AkuuPy with the built-in AST interpreter.
 ``KEYWORDS`` / ``TRANSLATION_MAP``
     Read-only keyword registry.
+``Diagnostic`` / ``TraceEvent``
+    Structured JSON diagnostics and opt-in execution trace events.
 """
 
+from .diagnostics import (
+    DIAGNOSTIC_CODES,
+    Diagnostic,
+    diagnostic_from_error,
+    diagnostic_from_os_error,
+)
 from .errors import (
     AkuuError,
     AkuuRuntimeError,
@@ -31,6 +39,7 @@ from .keywords import (
     get_keyword,
     is_akuu_keyword,
 )
+from .tracing import TraceEvent
 from .translator import (
     Replacement,
     TranslationResult,
@@ -46,6 +55,8 @@ __all__ = [
     "AkuuError",
     "AkuuRuntimeError",
     "AkuuSyntaxError",
+    "DIAGNOSTIC_CODES",
+    "Diagnostic",
     "ExecutionLimitError",
     "ExecutionLimits",
     "Interpreter",
@@ -57,9 +68,12 @@ __all__ = [
     "RuntimeFrame",
     "SecurityError",
     "TRANSLATION_MAP",
+    "TraceEvent",
     "TranslationError",
     "TranslationResult",
     "UnsupportedFeatureError",
+    "diagnostic_from_error",
+    "diagnostic_from_os_error",
     "get_keyword",
     "is_akuu_keyword",
     "run",
