@@ -3,7 +3,91 @@
 All notable changes to AkuuPy are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and release numbers use
 [Semantic Versioning](https://semver.org/). Earlier release dates were not
-recorded in this repository, so only 0.3.0 carries a preparation date.
+recorded in this repository; dates are recorded for the 0.3.0 and 0.4.0
+releases.
+
+## [0.4.0] - 2026-12-27
+
+AkuuPy 0.4.0 ("Developer Tools") is a backward-compatible developer-tooling
+expansion of 0.3.0. It preserves the 21 keywords, 25-name builtin whitelist,
+method allowlist, 31 built-in exception classes, execution limits, examples,
+and interpreter security boundary. AkuuPy 0.4.0 is released under the MIT
+License, and the `AkuuPy-0.4.0.tar.gz` source archive is attached to the
+`v0.4.0` GitHub Release.
+
+### Added
+
+- **Error metadata and hints:** every `AkuuError` exposes stable `.code`,
+  `.phase`, and `.hint` attributes plus `.to_diagnostic()`. Codes are `AKU0000`
+  (base), `AKU0001` (`TranslationError`), `AKU0002` (`AkuuSyntaxError`),
+  `AKU0003` (`UnsupportedFeatureError`), `AKU0004` (`SecurityError`),
+  `AKU0005` (`ExecutionLimitError`), `AKU0100` (runtime errors, discriminated
+  by `.python_type`), and `AKU0103` (file I/O diagnostics).
+- **Human-readable hints and carets:** `AkuuError.format()` appends
+  `Tilmaam (hint): ...` when a hint is present. Hints cover translation, common
+  syntax errors, unsupported features, security restrictions, execution limits,
+  and common runtime failures; custom exceptions get no generic runtime hint.
+  Hints can be overridden or disabled with `hint=...`. Runtime frames record an
+  original-source `.column`, and formatted tracebacks print carets when a
+  column is available.
+- **Structured diagnostics API:** frozen `Diagnostic` dataclass with
+  JSON-serializable `.to_dict()`, plus `diagnostic_from_error`,
+  `diagnostic_from_os_error`, and `DIAGNOSTIC_CODES`, all exported from
+  `akuupy`. Diagnostic dictionaries carry `code`, `severity`, `phase`,
+  `message`, `type`, `filename`, `line`, `column`, `source_line`, `hint`, and
+  (for runtime errors with frames) `stack` entries with `function`, `filename`,
+  `line`, `column`, and `source_line`.
+- **Multi-file and JSON `check`:** `akuupy check FILE [FILE ...] [--json]`.
+  Every file is checked even after a failure; any failure exits `1`. Human
+  output prints `Waa sax: FILE` for each passing file and errors on stderr.
+  `--json` writes one payload to stdout with `ok`, `files_checked`,
+  `error_count`, `passed`, and `diagnostics`, including `AKU0103` diagnostics
+  for unreadable/invalid UTF-8 files. `check` still never executes source or
+  opens imported module files.
+- **Execution tracing:** frozen `TraceEvent` dataclass with `.format()` and
+  `.to_dict()`, plus an optional `trace_hook` parameter on `Interpreter(...)`,
+  `run(...)`, and `run_file(...)`. Events cover `call`, `line`, `return`, and
+  `exception` with original `.ak` filename/line/source line/column, function
+  name, depth, and detail, including imported module frames. `run --trace`
+  writes events to stderr while preserving program stdout and normal error
+  reporting.
+- **Tests and docs:** `tests/test_v04_features.py` adds 50 tests covering
+  version/API exports, error metadata/hints, diagnostics, multi-file/JSON
+  `check`, trace API, and `run --trace`; the complete suite is 359 tests.
+  README documents the developer tools, JSON schema, diagnostic codes, and
+  tracing behavior.
+- **MIT License:** added the standard MIT License as `LICENSE`
+  (Copyright (c) 2026 Akuu Developer), updated README/CONTRIBUTING licensing
+  references, and included `LICENSE` in the source archive.
+
+### Changed
+
+- Version is now `0.4.0` in `akuupy/keywords.py` (`AKUUPY_VERSION`),
+  `akuupy.__version__`, CLI `--version`, and the `requirements.txt` note.
+- CLI description uses `AKUUPY_VERSION` instead of a hardcoded version.
+- Older version assertions in `tests/test_cli.py`,
+  `tests/test_v02_features.py`, and `tests/test_v03_features.py` were updated
+  from `0.3.0` to `0.4.0`; the 0.2 version test was renamed to
+  `test_version_is_0_4_0_everywhere`. No test was deleted or weakened.
+- README release notes, quick start, CLI reference, error reference,
+  architecture, tests, extending guidance, and project layout were updated for
+  the developer tools and the 0.4.0 release.
+
+### Security
+
+- No new keywords, builtins, methods, host objects, reflection helpers, or
+  `.ak`-visible capabilities were added. `BUILTIN_NAMES` remains 25 names,
+  `_METHOD_ALLOWLIST` remains the same six built-in value types, and the 21
+  keyword mappings are unchanged.
+- Diagnostics and trace events contain only JSON primitives and frame metadata;
+  they do not expose raw host objects. `trace_hook` is a host-only callback; it
+  is not injected into the `.ak` namespace. The default no-hook path constructs
+  no trace events.
+- `SecurityError` and `ExecutionLimitError` remain uncatchable by `.ak`
+  handlers, and all existing validation, module-root, size, recursion, and step
+  limits are preserved.
+- AkuuPy remains explicitly **not an OS sandbox**. See `SECURITY.md` and the
+  README security and limitations sections.
 
 ## [0.3.0] - 2026-12-26
 

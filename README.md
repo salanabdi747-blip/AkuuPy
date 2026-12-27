@@ -1,4 +1,4 @@
-# AkuuPy 0.3.0
+# AkuuPy 0.4.0
 
 **AkuuPy** is a Somali/English mixed programming language toolchain built on
 Python. You write `.ak` source files that mix Somali keywords (`daabac`,
@@ -35,24 +35,27 @@ haddii_qalad_dhaco Exception as e:
 Mimi wuu hadlayaa (miyaw)
 ```
 
-AkuuPy **0.3.0** is a backward-compatible expansion of 0.2.0. It adds
-**classes and objects**, **exceptions**, and a **safe local `.ak` module
-system**, while preserving the 0.1.0/0.2.0 translator, interpreter, builtin
-whitelist, method allowlist, resource limits, and security boundary.
+AkuuPy **0.4.0** ("Developer Tools") is a backward-compatible expansion of
+0.3.0. It adds **stable error codes and hints**, **structured JSON
+diagnostics**, **multi-file `check`**, and **opt-in execution tracing**, while
+preserving the 0.3.0 language, 21 keywords, 25-name builtin whitelist, method
+allowlist, resource limits, examples, and security boundary.
 
 ---
 
 ## Contents
 
+- [Release notes (0.4.0)](#release-notes-040)
 - [Release notes (0.3.0)](#release-notes-030)
 - [Quick start](#quick-start)
 - [Keywords](#keywords)
-- [Language supported in 0.3](#language-supported-in-03)
+- [Language supported in 0.4](#language-supported-in-04)
 - [Collections, strings, and functions](#collections-strings-and-functions)
 - [Classes, objects, and inheritance](#classes-objects-and-inheritance)
 - [Exceptions and custom errors](#exceptions-and-custom-errors)
 - [Local `.ak` modules and import rules](#local-ak-modules-and-import-rules)
 - [Command-line interface](#command-line-interface)
+- [Developer tools: diagnostics and tracing](#developer-tools-diagnostics-and-tracing)
 - [Bundled examples](#bundled-examples)
 - [Errors and diagnostics](#errors-and-diagnostics)
 - [Architecture](#architecture)
@@ -62,6 +65,94 @@ whitelist, method allowlist, resource limits, and security boundary.
 - [Extending AkuuPy](#extending-akuupy)
 - [Project layout](#project-layout)
 - [Project documents](#project-documents)
+
+---
+
+## Release notes (0.4.0)
+
+AkuuPy **0.4.0** focuses on developer tooling rather than language expansion.
+It keeps the 0.3.0 translator, validator, scope analyzer, AST interpreter, and
+sandbox boundary intact; no keywords, builtins, methods, or runtime semantics
+were added or changed for `.ak` programs. AkuuPy 0.4.0 is released under the
+MIT License.
+
+### Error codes, phases, and hints
+
+- Every `AkuuError` now exposes a stable `.code`, `.phase`, and `.hint`.
+  `AkuuError.format()` appends `Tilmaam (hint): ...` when a hint is present.
+- Stable diagnostic codes are `AKU0000` (base error), `AKU0001`
+  (`TranslationError`), `AKU0002` (`SyntaxError`/`AkuuSyntaxError`), `AKU0003`
+  (`UnsupportedFeatureError`), `AKU0004` (`SecurityError`), `AKU0005`
+  (`ExecutionLimitError`), `AKU0100` (runtime errors, discriminated by their
+  Python-style type), and `AKU0103` (file read/decoding errors).
+- Hints cover translation/encoding problems, common syntax mistakes (missing
+  `:`, invalid statement syntax), unsupported features, security restrictions,
+  execution limits, and common runtime failures such as `NameError`,
+  `ZeroDivisionError`, `TypeError`, `ValueError`, `IndexError`, `KeyError`,
+  `AttributeError`, and `AssertionError`. Custom exception classes do not get a
+  generic runtime hint.
+- Hints can be overridden with `hint="..."` or disabled with `hint=""` when
+  constructing an error.
+- Runtime traceback frames now record an original-source `.column` and the
+  formatted traceback prints a caret under that position when available.
+
+### Structured diagnostics
+
+- New public `Diagnostic` frozen dataclass with `.to_dict()` for stable,
+  JSON-serializable diagnostics, plus `diagnostic_from_error(error)`,
+  `diagnostic_from_os_error(error, filename)`, and `DIAGNOSTIC_CODES`.
+  `AkuuError.to_diagnostic()` is the convenient per-error method.
+- Diagnostic dictionaries include `code`, `severity`, `phase`, `message`,
+  `type`, `filename`, `line`, `column`, `source_line`, and `hint`. Runtime
+  errors with frames also include `stack`, a list of frame dictionaries with
+  `function`, `filename`, `line`, `column`, and `source_line`. Only JSON
+  primitives are stored; no raw host objects are exposed.
+- `check` now accepts one or more files:
+  `akuupy check FILE [FILE ...] [--json]`. It checks every file even after a
+  failure and exits `1` if any file has an error.
+- `check --json` prints one JSON document to stdout with `ok`,
+  `files_checked`, `error_count`, `passed`, and `diagnostics`. File read and
+  UTF-8 decoding failures are reported as `AKU0103` diagnostics. The default
+  single-file human output (`Waa sax: FILE`) and the rule that `check` never
+  executes programs or opens imported modules are unchanged.
+
+### Execution tracing
+
+- New public `TraceEvent` frozen dataclass and opt-in `trace_hook` parameter on
+  `Interpreter(...)`, `run(...)`, and `run_file(...)`. With no hook installed,
+  no trace events are constructed and execution behavior is unchanged.
+- Events have `kind` (`call`, `line`, `return`, or `exception`), `filename`,
+  `lineno`, `function`, `source_line`, `column`, `depth`, and `detail`, plus
+  `.format()` and `.to_dict()`. Events use original `.ak` locations, include
+  methods and imported module frames, and report runtime errors, limit errors,
+  and `raise` statements as `exception` events.
+- `run --trace` prints the same events to stderr while leaving program stdout
+  untouched; normal errors still follow with their formatted diagnostic and
+  exit code `1`.
+- Tracing is a host-only API: it adds no `.ak` builtins, names, attributes, or
+  host capabilities.
+
+### Tests and compatibility
+
+- New `tests/test_v04_features.py` adds **50 tests** in six groups: version/API
+  exports, error metadata and hints, structured diagnostics, multi-file/JSON
+  `check`, trace API, and `run --trace` CLI.
+- The complete suite is **359 tests**, all passing: 15 translator, 56
+  interpreter, 43 CLI, 99 0.2.0 features, 96 0.3.0 features, and 50 0.4.0
+  features. Only obsolete version assertions in the older test files were
+  updated from `0.3.0` to `0.4.0`; no test was deleted or weakened.
+- Version is `0.4.0` in `akuupy/keywords.py` (`AKUUPY_VERSION`),
+  `akuupy.__version__`, `python main.py --version`, `python -m akuupy
+  --version`, and the `requirements.txt` note.
+- `BUILTIN_NAMES` remains 25 names, `_METHOD_ALLOWLIST` remains the same six
+  built-in types, and the 21 keyword mappings and 31 built-in exception classes
+  are unchanged.
+
+### License
+
+- AkuuPy 0.4.0 is distributed under the [MIT License](LICENSE),
+  Copyright (c) 2026 Akuu Developer. The `LICENSE` file is included in the
+  source repository and release archives.
 
 ---
 
@@ -182,12 +273,17 @@ analysis, and AST evaluation remain custom and sandboxed; no host `eval`,
 
 ### Installation
 
-AkuuPy 0.3.0 is distributed as source. It is not published on PyPI and has no
-build step.
+AkuuPy 0.4.0 is distributed as source. Download and extract the
+`AkuuPy-0.4.0.tar.gz` archive from the
+[v0.4.0 GitHub Release](https://github.com/salanabdi747-blip/AkuuPy/releases/tag/v0.4.0),
+or clone the repository and check out `v0.4.0`. The earlier `v0.3.0` release
+and its `AkuuPy-0.3.0.tar.gz` archive remain available. AkuuPy is not
+published on PyPI and has no build step.
 
-1. Download and extract the `AkuuPy-0.3.0.tar.gz` release archive, or clone the
-   repository once a remote is configured. Open a terminal in the extracted
-   `AkuuPy-0.3.0/` directory or the repository root.
+1. Download and extract `AkuuPy-0.4.0.tar.gz`, or clone the repository and
+   check out `v0.4.0` (or the 0.3.0 release archive for the previous release).
+   Open a terminal in the extracted `AkuuPy-0.4.0/` directory or the repository
+   root (or `AkuuPy-0.3.0/` for 0.3.0).
 2. Install **Python 3.12 or newer**. Check it with `python --version` (on
    Windows, `py -3.12 --version` also works if you use the Python launcher).
    AkuuPy uses only the Python standard library; `requirements.txt` contains no
@@ -205,8 +301,8 @@ build step.
 4. Verify the checkout and interpreter:
 
    ```bash
-   python main.py --version                   # akuupy 0.3.0
-   python -m unittest discover -s tests -t .  # 309 tests
+   python main.py --version                   # akuupy 0.4.0
+   python -m unittest discover -s tests -t .  # 359 tests
    ```
 
 `python -m pip install -r requirements.txt` is safe but optional: the file
@@ -311,6 +407,23 @@ print(stdout.getvalue())          # Magacaaga: Salaan, Ayaan
 
 # Check a program without executing it or loading imports:
 Interpreter().check('soo_geli aan_jirin\n', filename="check.ak")
+
+# Structured diagnostics and errors:
+from akuupy import AkuuError, diagnostic_from_error
+
+try:
+    Interpreter().run('daabac(aan_jirin)\n', filename="demo.ak")
+except AkuuError as error:
+    print(error.code, error.phase, error.hint)
+    data = diagnostic_from_error(error).to_dict()
+    print(data["code"], data["message"])
+
+# Opt-in tracing receives frozen TraceEvent records:
+from akuupy import TraceEvent
+
+events: list[TraceEvent] = []
+run('daabac("Salaan")\n', filename="demo.ak", trace_hook=events.append)
+print(events[0].kind, events[0].function, events[0].lineno)
 ```
 
 Useful public names exported from `akuupy`:
@@ -319,16 +432,18 @@ Useful public names exported from `akuupy`:
 | --- | --- |
 | `translate(source, filename="<akuu>")` | Return translated Python source. |
 | `translate_with_details(source, filename="<akuu>")` | Return a `TranslationResult` with replacement metadata. |
-| `Interpreter(stdin=..., stdout=..., input_fn=..., limits=..., module_root=...)` | Reusable interpreter instance. `module_root` is `None` by default; when omitted, each run derives its approved root from the entry file, or the current directory for pseudo-filenames. |
+| `Interpreter(stdin=..., stdout=..., input_fn=..., limits=..., module_root=..., trace_hook=...)` | Reusable interpreter instance. `module_root` is `None` by default; when omitted, each run derives its approved root from the entry file, or the current directory for pseudo-filenames. `trace_hook` is an optional callable receiving `TraceEvent` objects. |
 | `interpreter.execute(source, filename="<akuu>")` / `.run(...)` | Translate, validate, analyze, and execute a string. Resets per-run state, including the module cache and exception stack. |
 | `interpreter.run_file(path)` | Read a UTF-8 `.ak` file and execute it. The interpreter's configured `module_root` is left unchanged. |
 | `interpreter.check(source, filename="<akuu>")` | Translate, parse, validate, and analyze without executing or loading modules. |
 | `interpreter.modules` | Read-only snapshot (`dict` copy) of canonical module `Path -> record` entries for the current run. |
-| `run(source, filename=..., *, stdin=None, stdout=None, input_fn=None, limits=None, module_root=None)` | One-shot string execution. |
-| `run_file(path, *, stdin=None, stdout=None, input_fn=None, limits=None, module_root=None)` | One-shot file execution. |
+| `run(source, filename=..., *, stdin=None, stdout=None, input_fn=None, limits=None, module_root=None, trace_hook=None)` | One-shot string execution. |
+| `run_file(path, *, stdin=None, stdout=None, input_fn=None, limits=None, module_root=None, trace_hook=None)` | One-shot file execution. |
 | `ExecutionLimits(...)` | Resource limits (frozen dataclass). |
 | `KEYWORDS`, `KEYWORD_SPECS`, `TRANSLATION_MAP`, `PYTHON_TO_AKUU`, `AKUUPY_VERSION` | Read-only keyword registry and version. |
-| `AkuuError`, `TranslationError`, `AkuuSyntaxError`, `UnsupportedFeatureError`, `AkuuRuntimeError`, `SecurityError`, `ExecutionLimitError`, `RuntimeFrame` | Error types. |
+| `AkuuError`, `TranslationError`, `AkuuSyntaxError`, `UnsupportedFeatureError`, `AkuuRuntimeError`, `SecurityError`, `ExecutionLimitError`, `RuntimeFrame` | Error types. Every error also has `.code`, `.phase`, `.hint`, and `.to_diagnostic()`. |
+| `Diagnostic`, `diagnostic_from_error`, `diagnostic_from_os_error`, `DIAGNOSTIC_CODES` | Structured, JSON-serializable diagnostics and stable code registry. |
+| `TraceEvent` | Frozen execution trace event passed to `trace_hook`. |
 
 `input_fn(prompt) -> str` lets an embedder replace `geli` input (for a GUI, test
 harness, or notebook) instead of reading from `stdin`.
@@ -337,7 +452,7 @@ harness, or notebook) instead of reading from `stdin`.
 
 ## Keywords
 
-These are the **21 keywords** in AkuuPy 0.3.0. Only **exact `NAME` tokens** are
+These are the **21 keywords** in AkuuPy 0.4.0. Only **exact `NAME` tokens** are
 translated; the registry lives in `akuupy/keywords.py`.
 
 | AkuuPy | Python | Category | Example |
@@ -393,7 +508,7 @@ translated; the registry lives in `akuupy/keywords.py`.
 
 ---
 
-## Language supported in 0.3
+## Language supported in 0.4
 
 AkuuPy accepts a deliberately restricted subset of Python syntax and executes it
 with its own evaluator.
@@ -461,7 +576,7 @@ Notes and intentional differences from full Python:
 - `int`/`float`/`str`/`bool` validate their positional argument counts with
   the Somali arity message, then forward to the corresponding safe Python
   builtin; host errors are wrapped as AkuuPy errors.
-- **Added per interpreter in 0.3.0, outside `BUILTIN_NAMES`:**
+- **Added per interpreter in 0.3.0 (unchanged in 0.4.0), outside `BUILTIN_NAMES`:**
   - `super` — the controlled superclass proxy helper;
   - 31 built-in exception classes — from `BaseException` and `Exception` down
     to `ValueError`, `TypeError`, `ImportError`, `LookupError`, etc. (see
@@ -943,7 +1058,7 @@ Rules and behavior:
   With no active exception it raises catchable `RuntimeError` (`Ma jiro khalad
   firfircoon (active exception) oo dib loo tuuro.`). A bare re-raise directly in
   `finally` after an uncaught exception is not treated as an active re-raise in
-  0.3.0.
+  0.3.0 or 0.4.0.
 - `tuur_qalad NewError("x") from cause` accepts an exception class, exception
   instance, or `None` as the cause and validates that type with a catchable
   `TypeError` otherwise. The cause is currently not stored or rendered as a
@@ -1047,18 +1162,21 @@ The full examples are `examples/exceptions.ak` and
 
 ### Tracebacks
 
-Uncaught exceptions produce:
+Uncaught exceptions produce (caret and hint lines appear when known):
 
 ```
 Khalad: <message> (<ExceptionType>)
   File "<filename>", line N, in <module>
     <original .ak source line>
+    <spaces>^
   File "<filename>", line M, in <function-or-method>
     <original .ak source line>
+    <spaces>^
+  Tilmaam (hint): <hint>
 ```
 
 - Frames include module frames, functions, methods, and imported module code,
-  each with its own original filename and line.
+  each with its own original filename, line, and available source column.
 - Bare re-raise preserves the original raise frames.
 - Stacks longer than 12 frames are abbreviated: first 4, a
   `... N frames oo dhexe ayaa la dhaafay ...` line, and the last 7.
@@ -1209,10 +1327,10 @@ python main.py <command> [options]        # or: python -m akuupy <command> [opti
 | --- | --- |
 | `run FILE [options]` | Translate, validate, analyze, and execute `FILE` (UTF-8, optional BOM). |
 | `translate FILE` | Print the translated Python source to stdout (no execution). |
-| `check FILE` | Translate, parse, validate, and analyze without executing or loading imports. Prints `Waa sax: FILE` on success. |
+| `check FILE [FILE ...] [--json]` | Translate, parse, validate, and analyze one or more files without executing them or loading imports. Prints `Waa sax: FILE` for each passing file, or one JSON diagnostic document with `--json`. |
 | `keywords` | Print all 21 keywords with their Python equivalents, categories, and Somali descriptions. |
 
-Global options: `--version` prints `akuupy 0.3.0`; `-h`/`--help` prints usage.
+Global options: `--version` prints `akuupy 0.4.0`; `-h`/`--help` prints usage.
 
 `run` options:
 
@@ -1225,17 +1343,29 @@ Global options: `--version` prints `akuupy 0.3.0`; `-h`/`--help` prints usage.
 | `--max-integer-bits N` | Maximum bit length of integers produced by literals, operations, and conversions. | `1000000` |
 | `--max-power-exponent N` | Maximum `abs(exponent)` for `**` and maximum estimated bits for int powers. | `10000` |
 | `--show-translation` | After the program finishes, print the translated Python. | off |
+| `--trace` | Write `call`/`line`/`return`/`exception` trace events to stderr while leaving program stdout unchanged. | off |
+
+`check` options:
+
+| Option | Meaning | Default |
+| --- | --- | --- |
+| `FILE [FILE ...]` | One or more UTF-8 `.ak` files to check. Every file is checked even if an earlier one fails. | required |
+| `--json` | Print one structured JSON diagnostic payload to stdout instead of human text; failures still exit `1`. | off |
 
 All limit flags must be positive integers; invalid values exit with code 2.
 `translate` and `check` never execute the program and `check` never opens
-imported module files.
+imported module files. For multiple files, human output prints `Waa sax: FILE`
+on stdout for each passing file and formatted errors on stderr; the exit code
+is `1` if any file fails. `check --json` writes only JSON to stdout (including
+`AKU0103` file read/UTF-8 diagnostics) and leaves stderr empty for expected
+check failures.
 
 Exit codes:
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success (or `--help` / `--version`). |
-| `1` | AkuuPy error (`TranslationError`, `AkuuSyntaxError`, `UnsupportedFeatureError`, `SecurityError`, `AkuuRuntimeError`, `ExecutionLimitError`) or a file read/decoding error. Details go to **stderr**, never a raw Python traceback. |
+| `1` | AkuuPy error (`TranslationError`, `AkuuSyntaxError`, `UnsupportedFeatureError`, `SecurityError`, `AkuuRuntimeError`, `ExecutionLimitError`) or a file read/decoding error. Human details go to **stderr**, never a raw Python traceback; with `check --json` the structured diagnostic goes to stdout. |
 | `2` | Invalid command-line usage (argparse: unknown option, missing argument, non-positive limit). |
 | `130` | Interrupted with Ctrl+C. |
 
@@ -1243,7 +1373,7 @@ Exit codes:
 
 ```console
 $ python main.py --version
-akuupy 0.3.0
+akuupy 0.4.0
 
 $ python main.py run examples/classes.ak
 Amina: $100
@@ -1274,7 +1404,8 @@ Kaladuwan 7 - 5: 2
 Labanlaab 21: 42
 Wareeg r=2: 12.56636
 
-$ python main.py check examples/modules/main.ak
+$ python main.py check examples/hello.ak examples/modules/main.ak
+Waa sax: examples/hello.ak
 Waa sax: examples/modules/main.ak
 ```
 
@@ -1288,10 +1419,134 @@ Notes:
 - Comments in translated output are preserved verbatim, so they still contain
   Somali keywords; that is only comment text and has no effect on execution.
 - A runtime error exits with code 1, writes the Somali message, the AkuuPy
-  stack, and the original source lines to stderr, and prints no Python
-  traceback.
+  stack, source lines, available carets/hints, and no Python traceback.
 - To import across subdirectories, approve a containing root explicitly:
   `python main.py run project/main.ak --module-root .`.
+- `run FILE --trace` writes trace events only to stderr; program output on
+  stdout is unchanged. `check --json` writes only its JSON payload to stdout.
+- `python main.py check --json FILE ...` and Python API `Diagnostic.to_dict()`
+  share the same diagnostic object shape; see
+  [Developer tools: diagnostics and tracing](#developer-tools-diagnostics-and-tracing).
+
+---
+
+## Developer tools: diagnostics and tracing
+
+### Error metadata and hints
+
+Every expected AkuuPy error is an `AkuuError` (or subclass) with:
+
+| Attribute | Meaning |
+| --- | --- |
+| `.code` | Stable diagnostic code such as `AKU0002` or `AKU0100`. |
+| `.phase` | One of `translation`, `syntax`, `validation`, `security`, `limit`, or `runtime`; file diagnostics from `diagnostic_from_os_error` use `io`. |
+| `.hint` | Optional Somali/English hint string, or `None` when no tailored hint applies. |
+| `.message`, `.filename`, `.lineno`, `.column`, `.source_line` | Existing message and original-source location metadata. |
+| `.to_diagnostic()` | Return the structured `Diagnostic` for the error. |
+
+The human formatter appends `Tilmaam (hint): <hint>` when `.hint` is non-empty.
+Hints can be overridden per error (`hint="..."`) or disabled (`hint=""`).
+Runtime errors carry stack frames with `.column`; `format()` prints a caret
+under the active expression when a column is available. The five long-standing
+Somali runtime headers and Python type formatting are unchanged.
+
+### Structured diagnostics and `check --json`
+
+`akuupy` exports `Diagnostic`, `diagnostic_from_error(error)`,
+`diagnostic_from_os_error(error, filename)`, and `DIAGNOSTIC_CODES`.
+`Diagnostic` is a frozen dataclass whose `.to_dict()` returns only
+JSON-serializable primitives:
+
+```python
+from akuupy import Interpreter, AkuuError, diagnostic_from_error
+
+try:
+    Interpreter().run('daabac(aan_jirin)\n', filename="demo.ak")
+except AkuuError as error:
+    print(error.code)              # AKU0100
+    print(error.phase)             # runtime
+    print(error.hint)              # NameError hint
+    data = diagnostic_from_error(error).to_dict()
+    print(data["stack"][-1]["function"], data["stack"][-1]["line"])
+```
+
+A diagnostic dictionary always has these keys:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `code` | string | Stable diagnostic code. |
+| `severity` | string | Always `"error"` for current failures. |
+| `phase` | string | `translation`, `syntax`, `validation`, `security`, `limit`, `runtime`, or `io`. |
+| `message` | string | Somali/English message without the title prefix. |
+| `type` | string | Python-style type name (`SyntaxError`, `NameError`, custom class name, `FileNotFoundError`, …). |
+| `filename` | string or `null` | Original `.ak` filename or checked path when known. |
+| `line` | integer or `null` | 1-based original source line for syntax/static errors. |
+| `column` | integer or `null` | 0-based original source column for syntax/static errors. |
+| `source_line` | string or `null` | Original `.ak` source line for syntax/static errors. |
+| `hint` | string or `null` | Tailored hint when available. |
+| `stack` | array (runtime only) | Present only when a runtime error has frames. Entries contain `function`, `filename`, `line`, `column`, and `source_line`. |
+
+`check --json FILE [FILE ...]` writes one payload to stdout:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `ok` | boolean | `true` only when every checked file passed. |
+| `files_checked` | integer | Number of input files examined. |
+| `error_count` | integer | Number of diagnostics collected. |
+| `passed` | array of strings | Filenames that passed static checks, in input order. |
+| `diagnostics` | array | Diagnostic dictionaries for failing files, in input order. |
+
+File read failures and invalid UTF-8 appear as `AKU0103` diagnostics with
+`phase: "io"` and `type` set to the host error name. JSON output uses
+`ensure_ascii=False`; expected check failures exit `1` and leave stderr empty.
+`check` still performs no execution and does not open imported module files.
+
+### Diagnostic codes
+
+| Code | Error / source | Phase |
+| --- | --- | --- |
+| `AKU0000` | Base `AkuuError` | `runtime` (base default) |
+| `AKU0001` | `TranslationError` | `translation` |
+| `AKU0002` | `AkuuSyntaxError` (`type` is `SyntaxError`) | `syntax` |
+| `AKU0003` | `UnsupportedFeatureError` | `validation` |
+| `AKU0004` | `SecurityError` | `security` |
+| `AKU0005` | `ExecutionLimitError` | `limit` |
+| `AKU0100` | Other runtime `AkuuRuntimeError` values | `runtime` |
+| `AKU0103` | File read/decoding diagnostic (`FileError`) | `io` |
+
+Runtime errors share `AKU0100`; use `type` (and the existing `.python_type` on
+the exception) to distinguish `NameError`, `ZeroDivisionError`, `KeyError`, and
+other runtime failures.
+
+### Execution tracing
+
+Tracing is opt-in via `trace_hook` on `Interpreter(...)`, `run(...)`, and
+`run_file(...)`, or via the CLI `run --trace` flag. When no hook is installed,
+no `TraceEvent` is constructed and program behavior is unchanged.
+
+| `TraceEvent` field | Meaning |
+| --- | --- |
+| `kind` | `call`, `line`, `return`, or `exception`. |
+| `filename` | Original entry or imported `.ak` filename. |
+| `lineno` | Original `.ak` source line (module frame starts at line 1). |
+| `function` | `<module>`, function name, or method name. |
+| `source_line` | Original `.ak` text for `lineno`, or `""` when unavailable. |
+| `column` | Original source column when known (`None` on some initial call events). |
+| `depth` | Active AkuuPy frame depth (1 for the module frame, 2 for a direct call, …). |
+| `detail` | `None`, or the exception type name for `exception` events. |
+
+`TraceEvent.format()` produces a one-line record such as:
+
+```
+TRACE line demo.ak:3 depth=2 shaqo: soo_celi a + 1
+```
+
+`--trace` sends those lines to stderr and never modifies program stdout.
+`exception` events are emitted for runtime/limit failures and for `raise`
+statements; normal errors are still printed afterward with the usual formatted
+diagnostic. `TraceEvent.to_dict()` returns the same fields with key `line` for
+`lineno`. Trace hooks and events are host-facing only; `.ak` programs cannot
+read the hook, the interpreter frames, or any new builtin.
 
 ---
 
@@ -1498,9 +1753,18 @@ qaybi(1, 0)
 Khalad: Qaybinta eber (0) lama sameyn karo. (ZeroDivisionError)
   File "qaybi.ak", line 4, in <module>
     qaybi(1, 0)
+    ^
   File "qaybi.ak", line 2, in qaybi
     soo_celi a / b
+                 ^
+  Tilmaam (hint): Hubi qiimaha qaybiyaha ka hor qaybinta (guard the divisor).
 ```
+
+When a column is known, runtime tracebacks print a caret under the active
+expression; when a tailored hint applies, the last line starts with
+`Tilmaam (hint):`. Errors also expose `.code`, `.phase`, `.hint`, and
+`.to_diagnostic()`; see
+[Developer tools: diagnostics and tracing](#developer-tools-diagnostics-and-tracing).
 
 ### Somali error reference
 
@@ -1540,7 +1804,7 @@ daabac(arday["dal"])
 The exact host detail after the colon can vary between Python versions; the
 Somali header and Python type name are the stable contract.
 
-### 0.3.0 error messages
+### Language error messages (0.3.0 and later)
 
 | Situation | Type | Message / behavior |
 | --- | --- | --- |
@@ -1586,24 +1850,30 @@ Other existing diagnostics are preserved:
 
 ### Error classes
 
-| Error class | When |
-| --- | --- |
-| `TranslationError` | Tokenization failed (unterminated string, bad indentation, unclosed bracket, …). |
-| `AkuuSyntaxError` | Translated code does not parse, or a target/shape/placement rule is violated. Carries `lineno`, `column`, `source_line`, `filename` in original-source coordinates. |
-| `UnsupportedFeatureError` | Subclass of `AkuuSyntaxError`: a feature outside the 0.3 subset was used (or runtime attribute assignment to an unsupported target). Has `.feature`. |
-| `AkuuRuntimeError` | A runtime failure. `.python_type` holds the Python-style type name (`NameError`, `TypeError`, `ZeroDivisionError`, `ValueError`, custom exception class name, …); `.frames` holds `RuntimeFrame` entries for the AkuuPy call stack. |
-| `SecurityError` | Subclass of `AkuuRuntimeError`: forbidden capability/private-attribute access or module-root escape. Attribute and private-name checks happen during validation; module confinement is checked during import. Uncatchable by `.ak` code. |
-| `ExecutionLimitError` | Subclass of `AkuuRuntimeError`: a configured resource limit was exceeded. Uncatchable by `.ak` code. |
+| Error class | Code | Phase | When |
+| --- | --- | --- | --- |
+| `TranslationError` | `AKU0001` | `translation` | Tokenization failed (unterminated string, bad indentation, unclosed bracket, …). |
+| `AkuuSyntaxError` | `AKU0002` | `syntax` | Translated code does not parse, or a target/shape/placement rule is violated. Carries `lineno`, `column`, `source_line`, `filename` in original-source coordinates. Diagnostic `type` is `SyntaxError`. |
+| `UnsupportedFeatureError` | `AKU0003` | `validation` | Subclass of `AkuuSyntaxError`: a feature outside the supported subset was used (or runtime attribute assignment to an unsupported target). Has `.feature`. |
+| `AkuuRuntimeError` | `AKU0100` | `runtime` | A runtime failure. `.python_type` holds the Python-style type name (`NameError`, `TypeError`, `ZeroDivisionError`, `ValueError`, custom exception class name, …); `.frames` holds `RuntimeFrame` entries for the AkuuPy call stack, including original source `.column` when known. |
+| `SecurityError` | `AKU0004` | `security` | Subclass of `AkuuRuntimeError`: forbidden capability/private-attribute access or module-root escape. Attribute and private-name checks happen during validation; module confinement is checked during import. Uncatchable by `.ak` code. |
+| `ExecutionLimitError` | `AKU0005` | `limit` | Subclass of `AkuuRuntimeError`: a configured resource limit was exceeded. Uncatchable by `.ak` code. |
 
-`AkuuError.format()` returns the formatted message (the CLI prints it to
-stderr); `str(error)` is the same.
+All of these derive from `AkuuError` (code `AKU0000`, phase `runtime` by
+default). Each error carries `.code`, `.phase`, `.hint`, `.to_diagnostic()`,
+and the formatted `.message`/source location fields. File read/decoding
+diagnostics use `AKU0103` with phase `io` via `diagnostic_from_os_error`.
+`AkuuError.format()` returns the formatted message including any hint (the CLI
+prints it to stderr); `str(error)` is the same. `check --json` serializes the
+same fields through `Diagnostic.to_dict()`.
 
 ---
 
 ## Architecture
 
-AkuuPy keeps the 0.2.0 pipeline and extends the validator, scope analyzer,
-runtime values, and evaluator for 0.3.0:
+AkuuPy keeps the 0.2.0/0.3.0 pipeline and adds developer-tool projections
+around it for 0.4.0 (error metadata/hints, `Diagnostic` JSON views, and opt-in
+`TraceEvent` hooks) without changing the language execution path:
 
 ```
  .ak source (UTF-8) / imported .ak files
@@ -1628,26 +1898,33 @@ runtime values, and evaluator for 0.3.0:
           ▼
 ┌─────────────────────┐   custom tree-walk evaluator: statements, expressions,
 │ akuupy/interpreter  │   calls, closures, classes, MRO/super, exceptions,
-│  class Interpreter  │   module loading/cache, limits, tracebacks, conversion
-└─────────┬───────────┘
+│  class Interpreter  │   module loading/cache, limits, tracebacks, conversion,
+└─────────┬───────────┘   optional trace_hook → TraceEvent (tracing.py)
           │ only whitelisted operations / controlled runtime objects
           ▼
 ┌─────────────────────┐   BuiltinFunction wrappers, BoundMethod dispatch,
 │  akuupy/_builtins   │   exact-type allowlists, iterable/size guards,
 │  akuupy/_runtime    │   atomic dict/set/list mutations, controlled classes,
 └─────────────────────┘   instances, modules, frames, signals, limits
+
+Errors (errors.py: code/phase/hint + RuntimeFrame.column)
+        │
+        ├── human formatter: AkuuError.format() (CLI stderr)
+        └── diagnostics.py: Diagnostic.to_dict() (API / check --json stdout)
 ```
 
 | File | Responsibility |
 | --- | --- |
-| `akuupy/keywords.py` | Single source of truth for keywords (`KeywordSpec`, `KEYWORDS`, `TRANSLATION_MAP`), version constant (`AKUUPY_VERSION = "0.3.0"`). |
+| `akuupy/keywords.py` | Single source of truth for keywords (`KeywordSpec`, `KEYWORDS`, `TRANSLATION_MAP`), version constant (`AKUUPY_VERSION = "0.4.0"`). |
 | `akuupy/translator.py` | `translate` / `translate_with_details`: tokenize and splice keyword tokens; returns `TranslationResult` and `Replacement` records. |
-| `akuupy/errors.py` | Error hierarchy, Somali message formatting, Python-exception → Somali message mapping, `RuntimeFrame`, `source_line_at`, exception-message helper. |
-| `akuupy/interpreter.py` | Public `Interpreter`, `ExecutionLimits` re-export, `run`, `run_file`; parser wrapper, evaluator, operators, loops, calls, binding, classes/MRO/super, exceptions, module loader/cache, limits, error snapshots. |
+| `akuupy/errors.py` | Error hierarchy with `.code`/`.phase`/`.hint`, Somali message formatting, Python-exception → Somali message mapping, `RuntimeFrame` (with `.column`), `source_line_at`, exception-message helper. |
+| `akuupy/diagnostics.py` | Public `Diagnostic`, `DIAGNOSTIC_CODES`, `diagnostic_from_error`, `diagnostic_from_os_error`; JSON-serializable view of errors for API and `check --json`. |
+| `akuupy/tracing.py` | Public frozen `TraceEvent` with `.format()`/`.to_dict()` for opt-in interpreter tracing. |
+| `akuupy/interpreter.py` | Public `Interpreter`, `ExecutionLimits` re-export, `run`, `run_file`; parser wrapper, evaluator, operators, loops, calls, binding, classes/MRO/super, exceptions, module loader/cache, limits, error snapshots with columns, optional `trace_hook` event emission. |
 | `akuupy/_analysis.py` | Internal: `SourceMap`, `_Validator`, `_ScopeAnalyzer`, `validate_program`, `analyze_scopes`; class/function/class-scope handling and import validation. |
 | `akuupy/_runtime.py` | Internal: `ExecutionLimits`, `Env`, `UserFunction`, controlled `AkuuInstance`/`AkuuClass`/`AkuuModule`/`BoundUserMethod`/`AkuuSuper`/`BoundExceptionInit`, `BuiltinFunction`, `BoundMethod`, C3 MRO, control/exception signals, `_METHOD_ALLOWLIST`. |
 | `akuupy/_builtins.py` | Internal: 25 whitelisted builtins, `super` helper, 31 built-in exception classes, `make_builtins()`, `make_extra_builtins()`, `make_exception_classes()`, `call_bound_method()` with size/iteration guards, atomic `dict.update`/set mutations, and `list.sort`. |
-| `akuupy/cli.py` | Argument parsing, `run`/`translate`/`check`/`keywords`, `--module-root`, UTF-8/exact-newline output handling, exit codes. |
+| `akuupy/cli.py` | Argument parsing, `run`/`translate`/`check`/`keywords`, multi-file and JSON `check`, `run --module-root`/`--trace`, UTF-8/exact-newline output handling, exit codes. |
 | `akuupy/__main__.py` | Enables `python -m akuupy`. |
 | `akuupy/__init__.py` | Public package exports and version. |
 | `main.py` | Entry point for `python main.py ...`. |
@@ -1691,9 +1968,13 @@ Execution model highlights:
   attributes, class bodies, and instances. `list.sort` computes keys before
   mutating; `dict.update` and mutating set methods work on copies; slice
   assignment and attribute stores are checked against `max_sequence_length`.
-- **Traceback snapshots** record original source lines and filenames for every
-  frame, including method frames and imported module frames; bare re-raise
-  keeps the original snapshot.
+- **Traceback snapshots** record original source lines, filenames, and
+  available columns for every frame, including method frames and imported
+  module frames; bare re-raise keeps the original snapshot.
+- **Developer-tool projections are read-only and opt-in.** Error metadata and
+  `Diagnostic` views contain only strings/numbers/frame metadata; trace events
+  are constructed only when a host `trace_hook` is installed, and neither
+  feature adds names or capabilities to `.ak` programs.
 
 ---
 
@@ -1747,8 +2028,10 @@ isolation.
    local `.ak` modules selected by the interpreter's own loader within the
    approved `module_root`. `geli`/`input` reads only configured stdin;
    `daabac`/`print` writes only configured stdout. Other host callbacks are only
-   those passed to `Interpreter(...)`/`run(...)`/`run_file(...)` (`stdin`,
-   `stdout`, `input_fn`).
+  those passed to `Interpreter(...)`/`run(...)`/`run_file(...)` (`stdin`,
+  `stdout`, `input_fn`, and the optional host-only `trace_hook`). Diagnostics
+  and trace events carry only strings, numbers, and frame metadata; they do
+  not expose raw host objects or add `.ak` names/attributes.
 7. **Module loading is confined.** Module names are static identifiers/dotted
    identifiers; no dynamic import of a variable string is possible. Paths are
    resolved and checked against the resolved approved root; candidates outside
@@ -1949,7 +2232,7 @@ file, and network restrictions.
   Source must be decoded text; AkuuPy does not implement PEP 263 coding cookies.
 - **Python version dependence.** Translation of keyword tokens inside f-string
   replacement fields relies on the Python 3.12+ tokenizer and host `ast`
-  grammar. AkuuPy 0.3 targets Python 3.12+ and is tested only on
+  grammar. AkuuPy 0.4 targets Python 3.12+ and is tested only on
   **Python 3.14.2 on Windows**. Host detail text after Somali message headers
   can vary between Python versions.
 
@@ -2015,8 +2298,9 @@ packages.
 
 ## Running the tests
 
-Test suite: **309 `unittest` tests** — 15 translator, 56 interpreter, 43 CLI,
-99 0.2.0 feature tests, and 96 0.3.0 feature tests — standard library only.
+Test suite: **359 `unittest` tests** — 15 translator, 56 interpreter, 43 CLI,
+99 0.2.0 feature tests, 96 0.3.0 feature tests, and 50 0.4.0 feature tests —
+standard library only.
 
 ```bash
 # From the AkuuPy project root:
@@ -2027,9 +2311,10 @@ python -m unittest discover -s tests -t . -v
 | --- | --- |
 | `tests/test_translator.py` | Keyword registry coverage (21 keywords), mixed Somali/English translation, strings/comments/attribute preservation, CRLF/indentation, f-strings, error locations. (15 tests.) |
 | `tests/test_interpreter.py` | Language semantics (control flow, loops, functions, closures, recursion, unpacking, containers, f-strings, builtins), error messages/locations/stacks, scope rules, unsupported-feature and dunder/attribute security checks, resource limits, `ExecutionLimits` validation, interpreter reuse. (56 tests; obsolete 0.2-only unsupported-feature assertions updated for 0.3.) |
-| `tests/test_cli.py` | End-to-end `run`/`translate`/`check`/`keywords` through `main.py` and `python -m akuupy`; bundled examples (exact output for new examples, `check` for every `.ak` file); errors and exit codes; Somali error categories; sort-key failure stacks; limit flags; UTF-8/CRLF preservation; `--show-translation`; in-process `main()`. (43 tests; version, example list, and unsupported-import expectations updated for 0.3.) |
+| `tests/test_cli.py` | End-to-end `run`/`translate`/`check`/`keywords` through `main.py` and `python -m akuupy`; bundled examples (exact output for new examples, `check` for every `.ak` file); errors and exit codes; Somali error categories; sort-key failure stacks; limit flags; UTF-8/CRLF preservation; `--show-translation`; in-process `main()`. (43 tests; version, example list, and unsupported-import expectations updated over 0.3/0.4.) |
 | `tests/test_v02_features.py` | 0.2.0 coverage: lists and `list.sort` (order, stability, `key`, `reverse`, atomicity, argument errors, growth guards), dictionaries (`get`/`update`/`setdefault`/`pop`/`popitem`/`del`, views, merge, nested dicts, guards), tuples, strings, functions, five Somali error headers, security, allowlist exactness, limits, and 0.1.0 regression compatibility. (99 tests.) |
 | `tests/test_v03_features.py` | 0.3.0 coverage: 21 keywords/translation; classes, constructors, attributes, methods, closures, callbacks, limits, tracebacks; inheritance, C3 MRO, multiple inheritance, `super`; exceptions, handlers, `else`/`finally`, propagation/re-raise, custom errors, runtime error conversion, handler cleanup, limits; local modules (imports, aliases, dotted namespaces, caching, cycles, missing modules, relative search, `.ak`-only confinement, symlink escape, read-only namespaces, module tracebacks, static errors, API `module_root`, interpreter reuse); security/limits for new constructs; cyclic exception-message safety; CLI examples, `--module-root`, custom-exception exit codes, compatibility. (96 tests.) |
+| `tests/test_v04_features.py` | 0.4.0 coverage: version/public exports and unchanged allowlists; error codes/phases/hints/formatting; `Diagnostic` conversion for syntax, runtime, security, and OS/UTF-8 errors; multi-file and `--json` `check` (success, mixed failures, missing/invalid files, no imports executed); `TraceEvent` formatting, trace hook API/call-line-return-exception events, imported modules, and `run --trace` stdout/stderr behavior. (50 tests.) |
 
 The CLI tests launch subprocesses with the same Python interpreter
 (`sys.executable`), so they work inside a PyCharm virtualenv as well as a plain
@@ -2039,7 +2324,9 @@ passes; most time is process startup for CLI tests.
 The original 106 tests from 0.1.0 and the 107 additions from 0.2.0 are included
 in the 213 pre-0.3 tests; all 213 still pass (with the obsolete 0.2-only
 assertions disclosed in the release notes updated). The 0.3.0 suite adds 96
-tests for a total of **309 passing tests**.
+tests, and the 0.4.0 suite adds 50 for a total of **359 passing tests**. Only
+the version assertions in the older suites were updated to `0.4.0`; no test was
+deleted, skipped, or weakened.
 
 ---
 
@@ -2086,6 +2373,15 @@ tests for a total of **309 passing tests**.
   `Path.resolve()`, root containment, `.ak` candidates, and the canonical-path
   cache; do not call Python's import machinery. Add tests for traversal,
   symlink escape, cycles, cache behavior, and error locations.
+- **Change errors, diagnostics, or hints:** keep `AkuuError` `.code`/`.phase`/
+  `.hint`, `Diagnostic` keys, and `DIAGNOSTIC_CODES` stable or document the
+  change; `Diagnostic.to_dict()` must stay JSON-serializable and must not expose
+  raw host objects. Preserve the human default output and `check`'s no-execution/
+  no-import guarantees; add tests in `tests/test_v04_features.py`.
+- **Extend tracing:** emit events through `Interpreter._emit_trace(...)` with
+  original `.ak` locations, keep tracing opt-in (no hook means no `TraceEvent`
+  construction), and never inject the hook or interpreter frames into the
+  `.ak` namespace. Update `tests/test_v04_features.py` and this README.
 - **Change resource limits:** edit defaults in `ExecutionLimits`
   (`akuupy/_runtime.py`), CLI flags in `akuupy/cli.py`, and document new values
   in the README; add enforcement tests.
@@ -2112,11 +2408,13 @@ AkuuPy/
 ├── akuupy/
 │   ├── __init__.py          # public exports, __version__
 │   ├── __main__.py          # python -m akuupy
-│   ├── keywords.py          # keyword registry + version (0.3.0)
+│   ├── keywords.py          # keyword registry + version (0.4.0)
 │   ├── translator.py        # token-aware .ak → Python translator
-│   ├── errors.py            # error classes and Somali formatting
-│   ├── interpreter.py       # Interpreter / run / run_file / check / modules
-│   ├── cli.py               # argparse CLI (run/translate/check/keywords)
+│   ├── errors.py            # error classes, codes/phases/hints, Somali formatting
+│   ├── diagnostics.py       # Diagnostic / JSON diagnostics (check --json, API)
+│   ├── tracing.py           # TraceEvent for opt-in execution tracing
+│   ├── interpreter.py       # Interpreter / run / run_file / check / modules / trace_hook
+│   ├── cli.py               # argparse CLI (run/translate/check/keywords, --json/--trace)
 │   ├── _analysis.py         # internal: source map, validator, scope analyzer
 │   ├── _runtime.py          # internal: limits, envs, runtime types, allowlists
 │   └── _builtins.py         # internal: builtins, super, exception classes, methods
@@ -2142,7 +2440,8 @@ AkuuPy/
     ├── test_interpreter.py
     ├── test_cli.py
     ├── test_v02_features.py
-    └── test_v03_features.py # 0.3.0 coverage
+    ├── test_v03_features.py # 0.3.0 coverage
+    └── test_v04_features.py # 0.4.0 developer-tools coverage
 ```
 
 `_analysis.py`, `_runtime.py`, and `_builtins.py` are internal helper modules
@@ -2151,14 +2450,11 @@ between releases.
 
 ## Project documents
 
-- [CHANGELOG.md](CHANGELOG.md) — release history and 0.3.0 notes.
+- [CHANGELOG.md](CHANGELOG.md) — release history and 0.4.0/0.3.0 notes.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development setup, verification steps,
   and review rules.
 - [SECURITY.md](SECURITY.md) — vulnerability reporting, scope, and secure-use
   guidance.
+- [LICENSE](LICENSE) — MIT License, Copyright (c) 2026 Akuu Developer.
 
-AkuuPy currently has **no `LICENSE` file**. A public repository without a
-license does not grant general permission to reuse, modify, or redistribute the
-source code; default copyright rules apply. Choosing a license requires an
-explicit maintainer decision, and no license should be assumed until a `LICENSE`
-file is published.
+AkuuPy is released under the [MIT License](LICENSE).

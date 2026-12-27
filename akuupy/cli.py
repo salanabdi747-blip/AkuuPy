@@ -14,14 +14,17 @@ from the project root.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 from typing import Sequence
 
+from .diagnostics import Diagnostic, diagnostic_from_error, diagnostic_from_os_error
 from .errors import AkuuError
 from .interpreter import Interpreter
 from .keywords import AKUUPY_VERSION, KEYWORD_SPECS
 from ._runtime import ExecutionLimits
+from .tracing import TraceEvent
 from .translator import translate_with_details
 
 
@@ -39,8 +42,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="akuupy",
         description=(
-            "AkuuPy 0.3.0 — luuqad barnaamijeed Somali/English ah oo Python ku "
-            "salaysan (token-aware translator + safe AST interpreter)."
+            f"AkuuPy {AKUUPY_VERSION} — luuqad barnaamijeed Somali/English ah oo "
+            "Python ku salaysan (token-aware translator + safe AST interpreter)."
         ),
     )
     parser.add_argument(
@@ -105,6 +108,14 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Soo bandhig Python-ka la turjumay ka dib fulinta.",
     )
+    run_parser.add_argument(
+        "--trace",
+        action="store_true",
+        help=(
+            "Daabac dhacdooyinka fulinta (call/line/return/exception) stderr-ka "
+            "iyo khadka .ak ee asalka ah."
+        ),
+    )
     run_parser.set_defaults(handler=_cmd_run)
 
     translate_parser = subparsers.add_parser(
@@ -119,11 +130,25 @@ def _build_parser() -> argparse.ArgumentParser:
         "check",
         help="Hubi qaab-dhismeedka iyo amniga fayl .ak ah (ma fuliyo).",
         description=(
-            "Translate, parse, validate, and analyze an AkuuPy file without "
-            "executing it."
+            "Translate, parse, validate, and analyze one or more AkuuPy files "
+            "without executing them."
         ),
     )
-    check_parser.add_argument("file", help="Faylka .ak ee la hubinayo (UTF-8).")
+    check_parser.add_argument(
+        "files",
+        nargs="+",
+        metavar="file",
+        help="Faylka .ak ee la hubinayo (UTF-8); mid ama ka badan.",
+    )
+    check_parser.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help=(
+            "Soo bandhig diagnostics qaab JSON ah (waxaa ku jira khadadka "
+            "source-ka ee faylasha la hubiyay)."
+        ),
+    )
     check_parser.set_defaults(handler=_cmd_check)
 
     keywords_parser = subparsers.add_parser(
@@ -161,6 +186,12 @@ def _write_stdout_exact(text: str) -> None:
     buffer.flush()
 
 
+def _trace_printer(event: TraceEvent) -> None:
+    """Write one trace event to stderr without touching program stdout."""
+
+    print(event.format(), file=sys.stderr)
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
     limits_values: dict[str, int] = {}
     for argument_name, field_name in (
@@ -183,6 +214,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     interpreter = Interpreter(
         limits=ExecutionLimits(**limits_values),
         module_root=module_root,
+        trace_hook=_trace_printer if args.trace else None,
     )
     interpreter.run(source, filename=args.file)
 
@@ -203,12 +235,51 @@ def _cmd_translate(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_check(args: argparse.Namespace) -> int:
-    source = _read_source(args.file)
+def _check_file(filename: str) -> None:
+    source = _read_source(filename)
     interpreter = Interpreter()
-    interpreter.check(source, filename=args.file)
-    print(f"Waa sax: {args.file}")
-    return 0
+    interpreter.check(source, filename=filename)
+
+
+def _cmd_check(args: argparse.Namespace) -> int:
+    if getattr(args, "json_output", False):
+        passed: list[str] = []
+        diagnostics: list[Diagnostic] = []
+        for filename in args.files:
+            try:
+                _check_file(filename)
+            except AkuuError as exc:
+                diagnostics.append(diagnostic_from_error(exc))
+            except (OSError, UnicodeDecodeError) as exc:
+                diagnostics.append(diagnostic_from_os_error(exc, filename))
+            else:
+                passed.append(filename)
+        payload = {
+            "ok": not diagnostics,
+            "files_checked": len(args.files),
+            "error_count": len(diagnostics),
+            "passed": passed,
+            "diagnostics": [item.to_dict() for item in diagnostics],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 1 if diagnostics else 0
+
+    failed = False
+    for filename in args.files:
+        try:
+            _check_file(filename)
+        except AkuuError as exc:
+            print(exc.format(), file=sys.stderr)
+            failed = True
+        except (OSError, UnicodeDecodeError) as exc:
+            print(
+                f"Khalad fayl: lama akhri karo '{filename}': {exc}",
+                file=sys.stderr,
+            )
+            failed = True
+        else:
+            print(f"Waa sax: {filename}")
+    return 1 if failed else 0
 
 
 def _cmd_keywords(args: argparse.Namespace) -> int:
@@ -272,7 +343,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(exc.format(), file=sys.stderr)
         return 1
     except (OSError, UnicodeDecodeError) as exc:
-        target = getattr(args, "file", "")
+        target = getattr(args, "file", None)
+        if target is None:
+            target = ", ".join(getattr(args, "files", ()) or ())
         print(f"Khalad fayl: lama akhri karo '{target}': {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

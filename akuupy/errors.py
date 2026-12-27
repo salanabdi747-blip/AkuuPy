@@ -3,7 +3,105 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
+from typing import TYPE_CHECKING, Iterable
+
+if TYPE_CHECKING:
+    from .diagnostics import Diagnostic
+
+_TRANSLATION_HINT = (
+    "Hubi xargaha (quotes), qawska, iyo badhanka (indentation); "
+    "faylku waa inuu isticmaalo UTF-8."
+)
+_UNSUPPORTED_HINT = (
+    "Qaabkan lama taageero AkuuPy 0.4.0; eeg README qaybta "
+    "'Language supported in 0.4'."
+)
+_SECURITY_HINT = (
+    "AkuuPy ma ogola sifooyin gaar ah (private/dunder), awoodo host ah, "
+    "ama module-yada ka baxsan module root-ka la oggolaaday."
+)
+_LIMIT_HINT = (
+    "Hubi loop/recursion-kaaga ama kordhi xadka CLI (--max-...) "
+    "haddii loo baahdo."
+)
+
+
+def _hint_for_syntax(message: str) -> str | None:
+    lower = message.lower()
+    if "expected ':'" in lower:
+        return "Ku dar ':' dhamaadka bayaanka (add ':' at the end of the statement)."
+    if any(
+        marker in lower
+        for marker in (
+            "was never closed",
+            "unmatched",
+            "does not match opening parenthesis",
+            "unexpected eof",
+        )
+    ):
+        return "Hubi qawska furan iyo kan xiran (check matching brackets)."
+    if "unterminated string" in lower or "unterminated triple-quoted" in lower:
+        return "Hubi in xargaha (quotes) la xiray (close the string literal)."
+    if "unexpected indent" in lower or "unindent does not match" in lower:
+        return "Hubi badhanka (indentation) ee sadarka iyo kan ka horreeya."
+    if "invalid syntax" in lower:
+        return (
+            "Hubi qaab-dhismeedka bayaanka; eeg README qaybta luuqadda "
+            "la taageeray (check statement syntax)."
+        )
+    return None
+
+
+def _hint_for_runtime(python_type: str) -> str | None:
+    hints = {
+        "NameError": (
+            "Hubi in magacu sax yahay oo la qeexay ka hor isticmaalkiisa "
+            "(check spelling and define the name before use)."
+        ),
+        "UnboundLocalError": (
+            "Xidh doorsoome maxalli ah ka hor inta aan la isticmaalgin "
+            "(assign the local before reading it)."
+        ),
+        "ZeroDivisionError": (
+            "Hubi qiimaha qaybiyaha ka hor qaybinta (guard the divisor)."
+        ),
+        "TypeError": (
+            "Hubi nooca xogta iyo tirada doodaha (check value types and "
+            "argument counts)."
+        ),
+        "ValueError": (
+            "Hubi qiimaha la bixiyay (check the value passed to the operation)."
+        ),
+        "IndexError": (
+            "Hubi in index-ku uu ku jiro xadka xogta (check the sequence bounds)."
+        ),
+        "KeyError": (
+            "Hubi furaha dict-ka ama isticmaal .get() (check the key or use .get())."
+        ),
+        "AttributeError": (
+            "Hubi magaca sifada ama method-ka (check the attribute/method name)."
+        ),
+        "ImportError": (
+            "Hubi module-ka iyo wareegga import-ka (check the module and import cycle)."
+        ),
+        "ModuleNotFoundError": (
+            "Hubi in module-ku yahay fayl .ak oo ku jiro --module-root "
+            "(check the .ak file and module root)."
+        ),
+        "RecursionError": (
+            "Hubi shuruudda joojinta recursion-ka (verify the base case)."
+        ),
+        "EOFError": (
+            "Bixi input badan ama hubi input-ka la filayay (provide expected input)."
+        ),
+        "AssertionError": (
+            "Hubi shuruudda 'assert' (check the asserted condition)."
+        ),
+        "OSError": (
+            "Hubi faylasha iyo awoodaha nidaamka (check files and system access)."
+        ),
+    }
+    return hints.get(python_type)
 
 
 @dataclass(frozen=True)
@@ -14,6 +112,7 @@ class RuntimeFrame:
     lineno: int
     filename: str
     source_line: str = ""
+    column: int | None = None
 
 
 def source_line_at(source: str, lineno: int | None) -> str | None:
@@ -31,6 +130,8 @@ class AkuuError(Exception):
     """Base class for all expected, user-facing AkuuPy errors."""
 
     title = "Khalad"
+    code = "AKU0000"
+    phase = "runtime"
 
     def __init__(
         self,
@@ -40,6 +141,7 @@ class AkuuError(Exception):
         lineno: int | None = None,
         column: int | None = None,
         source_line: str | None = None,
+        hint: str | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
@@ -47,6 +149,14 @@ class AkuuError(Exception):
         self.lineno = lineno
         self.column = column
         self.source_line = source_line
+        self.hint = hint
+
+    def to_diagnostic(self) -> "Diagnostic":
+        """Return this error as a structured :class:`akuupy.Diagnostic`."""
+
+        from .diagnostics import diagnostic_from_error
+
+        return diagnostic_from_error(self)
 
     def format(self) -> str:
         lines = [f"{self.title}: {self.message}"]
@@ -56,6 +166,7 @@ class AkuuError(Exception):
             )
         elif self.filename:
             lines.append(f'  File "{self.filename}"')
+        _append_hint(lines, self.hint)
         return "\n".join(lines)
 
     def __str__(self) -> str:  # pragma: no cover - trivial delegation
@@ -82,34 +193,72 @@ def _append_source_location(
             lines.append("    " + " " * column + "^")
 
 
+def _append_hint(lines: list[str], hint: str | None) -> None:
+    if hint:
+        lines.append(f"  Tilmaam (hint): {hint}")
+
+
 class TranslationError(AkuuError):
     """The source could not be tokenized/translated safely."""
 
     title = "Khalad turjumaad (TranslationError)"
+    code = "AKU0001"
+    phase = "translation"
+
+    def __init__(self, message: str, *, hint: str | None = None, **kwargs) -> None:
+        super().__init__(
+            message,
+            hint=hint if hint is not None else _TRANSLATION_HINT,
+            **kwargs,
+        )
 
 
 class AkuuSyntaxError(AkuuError):
     """The translated program is not valid AkuuPy/Python syntax."""
 
     title = "Khalad qaab-dhismeed (SyntaxError)"
+    code = "AKU0002"
+    phase = "syntax"
+
+    def __init__(self, message: str, *, hint: str | None = None, **kwargs) -> None:
+        super().__init__(
+            message,
+            hint=hint if hint is not None else _hint_for_syntax(message),
+            **kwargs,
+        )
 
 
 class UnsupportedFeatureError(AkuuSyntaxError):
-    """The program uses a feature outside the AkuuPy 0.3 subset."""
+    """The program uses a feature outside the supported AkuuPy subset."""
 
     title = "Khalad qaab-dhismeed (UnsupportedFeatureError)"
+    code = "AKU0003"
+    phase = "validation"
 
-    def __init__(self, feature: str, *, message: str | None = None, **kwargs) -> None:
+    def __init__(
+        self,
+        feature: str,
+        *,
+        message: str | None = None,
+        hint: str | None = None,
+        **kwargs,
+    ) -> None:
         self.feature = feature
         if message is None:
             message = f"Maanta lama taageero: {feature}."
-        super().__init__(message, **kwargs)
+        super().__init__(
+            message,
+            hint=hint if hint is not None else _UNSUPPORTED_HINT,
+            **kwargs,
+        )
 
 
 class AkuuRuntimeError(AkuuError):
     """A runtime error raised while executing an AkuuPy program."""
 
     title = "Khalad fulin"
+    code = "AKU0100"
+    phase = "runtime"
 
     def __init__(
         self,
@@ -117,9 +266,14 @@ class AkuuRuntimeError(AkuuError):
         *,
         python_type: str = "RuntimeError",
         frames: Iterable[RuntimeFrame] = (),
+        hint: str | None = None,
         **kwargs,
     ) -> None:
-        super().__init__(message, **kwargs)
+        super().__init__(
+            message,
+            hint=hint if hint is not None else _hint_for_runtime(python_type),
+            **kwargs,
+        )
         self.python_type = python_type
         self.frames = tuple(frames)
 
@@ -141,13 +295,23 @@ class AkuuRuntimeError(AkuuError):
                     f'  File "{frame.filename}", line {frame.lineno}, in {frame.name}'
                 )
                 if frame.source_line:
-                    lines.append(f"    {frame.source_line.strip()}")
+                    display_line = frame.source_line.strip()
+                    lines.append(f"    {display_line}")
+                    if frame.column is not None:
+                        leading = len(frame.source_line) - len(
+                            frame.source_line.lstrip()
+                        )
+                        caret_column = max(
+                            0, min(frame.column - leading, len(display_line))
+                        )
+                        lines.append("    " + " " * caret_column + "^")
         elif self.lineno is not None:
             _append_source_location(
                 lines, self.filename, self.lineno, self.column, self.source_line
             )
         elif self.filename:
             lines.append(f'  File "{self.filename}"')
+        _append_hint(lines, self.hint)
         return "\n".join(lines)
 
     def __str__(self) -> str:  # pragma: no cover - trivial delegation
@@ -157,17 +321,35 @@ class AkuuRuntimeError(AkuuError):
 class SecurityError(AkuuRuntimeError):
     """Access to a forbidden host/Python capability was attempted."""
 
-    def __init__(self, message: str, **kwargs) -> None:
+    code = "AKU0004"
+    phase = "security"
+
+    def __init__(
+        self, message: str, *, hint: str | None = None, **kwargs
+    ) -> None:
         kwargs.setdefault("python_type", "SecurityError")
-        super().__init__(message, **kwargs)
+        super().__init__(
+            message,
+            hint=hint if hint is not None else _SECURITY_HINT,
+            **kwargs,
+        )
 
 
 class ExecutionLimitError(AkuuRuntimeError):
     """A configured execution limit (steps, recursion, size) was exceeded."""
 
-    def __init__(self, message: str, **kwargs) -> None:
+    code = "AKU0005"
+    phase = "limit"
+
+    def __init__(
+        self, message: str, *, hint: str | None = None, **kwargs
+    ) -> None:
         kwargs.setdefault("python_type", "ExecutionLimitError")
-        super().__init__(message, **kwargs)
+        super().__init__(
+            message,
+            hint=hint if hint is not None else _LIMIT_HINT,
+            **kwargs,
+        )
 
 
 def exception_message_for_instance(instance: object) -> str:

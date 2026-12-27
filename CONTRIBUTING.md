@@ -15,7 +15,9 @@ well-scoped language features are welcome.
   errors.** Private/dunder attribute checks, the 25-name `BUILTIN_NAMES`
   whitelist, the exact-type `_METHOD_ALLOWLIST`, module-root confinement, and
   the rule that `SecurityError`/`ExecutionLimitError` cannot be caught by `.ak`
-  handlers are intentional.
+  handlers are intentional. Diagnostics and trace events must stay data-only
+  (strings, numbers, frame metadata) and must not expose raw host objects or
+  add `.ak`-visible names/capabilities.
 - **Do not remove or weaken existing tests.** Add regression tests for bug fixes
   and new behavior. A test that no longer matches a deliberately changed
   contract must be updated explicitly and explained in the pull request.
@@ -25,11 +27,10 @@ well-scoped language features are welcome.
 - **Do not commit generated or local files.** `__pycache__/`, `*.pyc`, virtual
   environments, archives, coverage output, editor metadata, and local secrets
   are covered by `.gitignore`.
-- **No license yet.** AkuuPy currently has no `LICENSE` file. A public repository
-  without a license does not grant general permission to reuse, modify, or
-  redistribute the source code; default copyright rules apply. Do not claim or
-  assume a license for the project or for contributions until the maintainers
-  make an explicit licensing decision and publish a `LICENSE` file.
+- **Keep licensing consistent.** AkuuPy is released under the MIT License in
+  `LICENSE` (Copyright (c) 2026 Akuu Developer). Do not add conflicting license
+  terms, remove the `LICENSE` file, or claim a different license for the
+  project.
 
 ## Development setup
 
@@ -43,7 +44,7 @@ python -m venv .venv
 # Windows cmd:        .venv\Scripts\activate.bat
 # Linux/macOS:        source .venv/bin/activate
 
-python main.py --version          # expected: akuupy 0.3.0
+python main.py --version          # expected: akuupy 0.4.0
 python -m unittest discover -s tests -t .
 ```
 
@@ -58,9 +59,10 @@ Run the full suite from the project root:
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite contains 309 tests at the 0.3.0 release (15 translator, 56 interpreter,
-43 CLI, 99 0.2.0 features, and 96 0.3.0 features). CLI tests spawn subprocesses
-using `sys.executable`, so they work inside a virtual environment.
+The suite contains 359 tests for the 0.4.0 release (15 translator, 56
+interpreter, 43 CLI, 99 0.2.0 features, 96 0.3.0 features, and 50 0.4.0
+features). CLI tests spawn subprocesses using `sys.executable`, so they work
+inside a virtual environment.
 
 Also check the bundled examples and a few CLI paths:
 
@@ -69,7 +71,9 @@ python main.py check examples/classes.ak
 python main.py check examples/inheritance.ak
 python main.py check examples/exceptions.ak
 python main.py check examples/custom_errors.ak
+python main.py check --json examples/hello.ak examples/modules/main.ak
 python main.py run examples/modules/main.ak
+python main.py run examples/conditions.ak --trace
 python -m akuupy --version
 python -m compileall -q akuupy tests main.py
 ```
@@ -100,6 +104,16 @@ executing code.
   interpreter's loader (`akuupy/interpreter.py`); do not call Python's import
   machinery. Add traversal, symlink, cycle, cache, and read-only namespace
   tests for loader changes.
+- **Diagnostics, hints, and check output:** keep error `.code`/`.phase`/`.hint`
+  metadata, `DIAGNOSTIC_CODES`, `Diagnostic.to_dict()` keys, and the default
+  single-file `check` output stable or update README/CHANGELOG/tests together.
+  Keep diagnostics JSON-serializable and data-only, and preserve `check`'s
+  no-execution/no-import guarantees. Add coverage in
+  `tests/test_v04_features.py`.
+- **Tracing:** emit events through `Interpreter._emit_trace(...)` with original
+  `.ak` locations and keep tracing opt-in (no hook means no `TraceEvent`
+  construction). Never expose the hook or interpreter frames to `.ak` code.
+  Update `tests/test_v04_features.py` and README.
 - **Limits:** update `ExecutionLimits` in `akuupy/_runtime.py`, CLI flags in
   `akuupy/cli.py`, README limits, and enforcement tests together.
 
@@ -132,6 +146,8 @@ The README's "Extending AkuuPy" section has more detail. Keep `README.md` and
 - [ ] Security invariants above are preserved; new negative tests cover abuse
       paths.
 - [ ] README and CHANGELOG are updated for user-visible changes.
+- [ ] Default CLI output, diagnostic JSON keys/codes, and trace formatting stay
+      compatible or the change is explicitly documented.
 - [ ] No secrets, local machine paths, caches, virtual environments, or build
       artifacts are included.
 

@@ -10,10 +10,13 @@ boundary and known limitations are documented in the README sections
 
 | Version | Security support |
 | --- | --- |
-| 0.3.x | Current release line; security fixes target this line. |
-| Earlier than 0.3 | Not supported for security fixes. Upgrade to 0.3.x. |
+| 0.4.x | Current release line; security fixes target this line. |
+| 0.3.x | Previous release line; upgrade to 0.4.x. |
+| Earlier than 0.3 | Not supported for security fixes. Upgrade to 0.4.x. |
 
-Always reproduce security issues against the latest available 0.3.x source.
+Always reproduce security issues against the latest available 0.4.x source
+(or the latest 0.3.x source when verifying whether an issue also affects the
+previous line).
 
 ## Reporting a vulnerability
 
@@ -61,6 +64,8 @@ test.
     or unsupported-feature boundary errors from `.ak` code;
   - leaking user-controlled raw host exceptions (for example `RecursionError`)
     across the interpreter boundary;
+  - exposing raw host objects through structured diagnostics or trace events,
+    or making a host `trace_hook` reachable from `.ak` code;
   - cross-run state leakage through shared interpreter objects when reusing an
     `Interpreter`.
 - A defect in the documented guarantees that makes a `.ak` program gain a host
@@ -76,8 +81,8 @@ test.
   this policy. Known resource-exhaustion and host-call limitations are listed in
   the README.
 - Host callbacks and embedders are trusted: `.ak` files supplied by the host,
-  `input_fn`, custom `stdin`/`stdout` streams, and Python code that calls the
-  library run with full host privileges.
+  `input_fn`, custom `stdin`/`stdout` streams, `trace_hook`, and Python code
+  that calls the library run with full host privileges.
 - Denial of service that requires a trusted host to supply an enormous source
   file, malicious `stdin`/`stdout` objects, or malicious Python callbacks.
 - Missing full-Python features (`lambda`, generators, `with`, decorators,
@@ -110,6 +115,9 @@ test.
   Python's import system is never consulted.
 - `SecurityError`, `ExecutionLimitError`, static validation errors, and
   unsupported-feature errors are not catchable by `.ak` exception handlers.
+- Structured diagnostics contain only JSON primitives and frame metadata.
+  Opt-in trace events contain only source-location metadata and details; trace
+  hooks are host callbacks and add no `.ak` names, builtins, or attributes.
 - Resource limits are always on: `max_steps`, `max_recursion_depth`,
   `max_sequence_length`, `max_integer_bits`, and `max_power_exponent`.
 
@@ -122,7 +130,9 @@ test.
 - Treat `input_fn`, streams, and any host code that embeds AkuuPy as trusted.
 - Keep limits tightened for public or embedded execution; do not raise them
   without understanding the memory and host-call cost.
-- Use the latest 0.3.x source and run the test suite, including
-  `tests/test_v03_features.py` security/limit tests, after local changes.
+- Use the latest available source (0.4.x, or 0.3.x when reproducing an issue
+  that predates 0.4.0) and run the test suite, including the security/limit
+  tests in `tests/test_v03_features.py` and `tests/test_v04_features.py`, after
+  local changes.
 - AkuuPy has no third-party runtime dependencies, which keeps the supply chain
   limited to Python and the standard library.

@@ -1,4 +1,4 @@
-"""Tree-walking interpreter for AkuuPy 0.3.
+"""Tree-walking interpreter for AkuuPy 0.4.
 
 Pipeline
 --------
@@ -67,6 +67,7 @@ from .errors import (
     UnsupportedFeatureError,
     describe_host_exception,
 )
+from .tracing import TraceEvent
 from .translator import TranslationResult, translate_with_details
 
 
@@ -148,6 +149,7 @@ class Interpreter:
         input_fn: Callable[[str], str] | None = None,
         limits: ExecutionLimits | None = None,
         module_root: str | Path | None = None,
+        trace_hook: Callable[[TraceEvent], None] | None = None,
     ) -> None:
         self.stdin: TextIO = stdin if stdin is not None else sys.stdin
         self.stdout: TextIO = stdout if stdout is not None else sys.stdout
@@ -156,10 +158,13 @@ class Interpreter:
             limits = ExecutionLimits()
         if not isinstance(limits, ExecutionLimits):
             raise TypeError("limits must be an ExecutionLimits instance")
+        if trace_hook is not None and not callable(trace_hook):
+            raise TypeError("trace_hook must be callable")
         self.limits = limits
         self.module_root: Path | None = (
             None if module_root is None else Path(module_root).resolve()
         )
+        self.trace_hook = trace_hook
         self._exception_classes = make_exception_classes()
         self._builtin_namespace: dict[str, Any] = make_builtins()
         self._builtin_namespace.update(make_extra_builtins())
@@ -278,15 +283,16 @@ class Interpreter:
             self._modules[main_path] = record
             self._env_records[id(module_env)] = record
 
-        self.frames.append(
-            _Frame(
-                "<module>",
-                1,
-                filename=filename,
-                source_lines=tuple(self.source_lines),
-            )
+        frame = _Frame(
+            "<module>",
+            1,
+            filename=filename,
+            source_lines=tuple(self.source_lines),
         )
+        self.frames.append(frame)
+        completed = False
         try:
+            self._emit_trace("call", frame=frame)
             try:
                 self._exec_block(tree.body, module_env, module_scope)
             except (_ReturnSignal, _BreakSignal, _ContinueSignal):
@@ -300,15 +306,20 @@ class Interpreter:
             except Exception as exc:  # host operation failure at module level
                 raise self._convert_host_exception(exc) from exc
             record.state = "loaded"
+            completed = True
         except BaseException:
             record.state = "failed"
             if main_path is not None and self._modules.get(main_path) is record:
                 self._modules.pop(main_path, None)
             raise
         finally:
-            self.frames.pop()
-            if main_path is not None:
-                self._env_records.pop(id(module_env), None)
+            try:
+                if completed:
+                    self._emit_trace("return", frame=frame)
+            finally:
+                self.frames.pop()
+                if main_path is not None:
+                    self._env_records.pop(id(module_env), None)
         return None
 
     def run(self, source: str, filename: str = "<akuu>") -> None:
@@ -380,7 +391,73 @@ class Interpreter:
             source_line=original_line,
         )
 
-    # -- errors and limits ----------------------------------------------
+    # -- tracing and errors ----------------------------------------------
+    def _set_frame_location(
+        self, node: ast.AST, *, only_same_line: bool = False
+    ) -> None:
+        """Record original-source location on the active frame.
+
+        Statements always advance the frame line.  Expressions refine the
+        column only while they stay on the current line, preserving the
+        long-standing traceback line for loop conditions and calls that span
+        lines.
+        """
+
+        if not self.frames:
+            return
+        frame = self.frames[-1]
+        if self._source_map is not None:
+            location = self._source_map.location_for_ast(node)
+            lineno = location.get("lineno")
+            if only_same_line and lineno is not None and lineno != frame.lineno:
+                return
+            if lineno is not None:
+                frame.lineno = lineno
+            column = location.get("column")
+            if column is not None:
+                frame.column = column
+            return
+        lineno = getattr(node, "lineno", None)
+        if only_same_line and lineno is not None and lineno != frame.lineno:
+            return
+        if lineno is not None:
+            frame.lineno = lineno
+        col_offset = getattr(node, "col_offset", None)
+        if col_offset is not None:
+            frame.column = col_offset
+
+    def _emit_trace(
+        self,
+        kind: str,
+        *,
+        detail: str | None = None,
+        frame: _Frame | None = None,
+    ) -> None:
+        hook = self.trace_hook
+        if hook is None:
+            return
+        if frame is not None:
+            active = frame
+        elif self.frames:
+            active = self.frames[-1]
+        else:
+            return
+        source_line = ""
+        if 1 <= active.lineno <= len(active.source_lines):
+            source_line = active.source_lines[active.lineno - 1]
+        hook(
+            TraceEvent(
+                kind=kind,
+                filename=active.filename,
+                lineno=active.lineno,
+                function=active.name,
+                source_line=source_line,
+                column=active.column,
+                depth=len(self.frames),
+                detail=detail,
+            )
+        )
+
     def _snapshot(self) -> tuple[RuntimeFrame, ...]:
         frames: list[RuntimeFrame] = []
         for frame in self.frames:
@@ -393,11 +470,13 @@ class Interpreter:
                     lineno=frame.lineno,
                     filename=frame.filename,
                     source_line=line,
+                    column=frame.column,
                 )
             )
         return tuple(frames)
 
     def _runtime_error(self, python_type: str, message: str) -> None:
+        self._emit_trace("exception", detail=python_type)
         frames = self._snapshot()
         if python_type == "SecurityError":
             raise SecurityError(message, frames=frames)
@@ -417,6 +496,7 @@ class Interpreter:
             # (for example RecursionError from cyclic data) escape raw.
             message = "Khalad lama filaan ah."
             python_type = type(exc).__name__
+        self._emit_trace("exception", detail=python_type)
         return AkuuRuntimeError(
             message, python_type=python_type, frames=self._snapshot()
         )
@@ -609,16 +689,16 @@ class Interpreter:
         if bound_instance is None and owner is not None and args and isinstance(args[0], AkuuInstance):
             bound_instance = args[0]
 
-        self.frames.append(
-            _Frame(
-                function.name,
-                function.node.lineno,
-                filename=function.filename,
-                source_lines=function.source_lines,
-                owner_class=owner,
-                instance=bound_instance,
-            )
+        frame = _Frame(
+            function.name,
+            function.node.lineno,
+            filename=function.filename,
+            source_lines=function.source_lines,
+            owner_class=owner,
+            instance=bound_instance,
         )
+        self.frames.append(frame)
+        completed = False
         saved_context = (
             self.filename,
             self.source_lines,
@@ -637,6 +717,7 @@ class Interpreter:
                 self.scopes = function.scopes
             self.module_env = self._root_env(function.closure)
 
+            self._emit_trace("call", frame=frame)
             bound = self._bind_arguments(function, args, kwargs)
             local_env = Env(
                 parent=function.closure,
@@ -647,7 +728,9 @@ class Interpreter:
             try:
                 self._exec_block(function.node.body, local_env, function.scope)
             except _ReturnSignal as signal:
+                completed = True
                 return signal.value
+            completed = True
             return None
         except (_BreakSignal, _ContinueSignal):
             self._runtime_error(
@@ -659,14 +742,18 @@ class Interpreter:
         except Exception as exc:
             raise self._convert_host_exception(exc) from exc
         finally:
-            self.frames.pop()
-            (
-                self.filename,
-                self.source_lines,
-                self._source_map,
-                self.scopes,
-                self.module_env,
-            ) = saved_context
+            try:
+                if completed:
+                    self._emit_trace("return", frame=frame)
+            finally:
+                self.frames.pop()
+                (
+                    self.filename,
+                    self.source_lines,
+                    self._source_map,
+                    self.scopes,
+                    self.module_env,
+                ) = saved_context
 
     def _bind_arguments(
         self, function: UserFunction, args: list[Any], kwargs: dict[str, Any]
@@ -1303,8 +1390,8 @@ class Interpreter:
             self._exec_stmt(statement, env, scope)
 
     def _exec_stmt(self, node: ast.stmt, env: Env, scope: ScopeInfo) -> None:
-        if self.frames:
-            self.frames[-1].lineno = getattr(node, "lineno", self.frames[-1].lineno)
+        self._set_frame_location(node)
+        self._emit_trace("line")
         self._tick()
 
         if isinstance(node, ast.Expr):
@@ -1614,6 +1701,7 @@ class Interpreter:
                     "Ma jiro khalad firfircoon (active exception) oo dib loo tuuro.",
                 )
             instance, original_frames = self._exception_stack[-1]
+            self._emit_trace("exception", detail=instance.klass.name)
             raise _AkuuRaised(
                 instance, original_frames or self._snapshot()
             )
@@ -1645,6 +1733,7 @@ class Interpreter:
                 "TypeError",
                 "Kaliya instance khalad (exception) ama fasal khalad ayaa la tuuri karaa.",
             )
+        self._emit_trace("exception", detail=instance.klass.name)
         raise _AkuuRaised(instance, self._snapshot())
 
     def _raise_uncaught(self, signal: _AkuuRaised) -> None:
@@ -1847,15 +1936,16 @@ class Interpreter:
         self._source_map = record.source_map
         self.scopes = record.scopes
         self.module_env = record.env
-        self.frames.append(
-            _Frame(
-                "<module>",
-                1,
-                filename=record.filename,
-                source_lines=record.source_lines,
-            )
+        frame = _Frame(
+            "<module>",
+            1,
+            filename=record.filename,
+            source_lines=record.source_lines,
         )
+        self.frames.append(frame)
+        completed = False
         try:
+            self._emit_trace("call", frame=frame)
             try:
                 self._exec_block(
                     record.tree.body, record.env, record.scopes[id(record.tree)]
@@ -1868,15 +1958,20 @@ class Interpreter:
                 raise
             except Exception as exc:
                 raise self._convert_host_exception(exc) from exc
+            completed = True
         finally:
-            self.frames.pop()
-            (
-                self.filename,
-                self.source_lines,
-                self._source_map,
-                self.scopes,
-                self.module_env,
-            ) = saved_context
+            try:
+                if completed:
+                    self._emit_trace("return", frame=frame)
+            finally:
+                self.frames.pop()
+                (
+                    self.filename,
+                    self.source_lines,
+                    self._source_map,
+                    self.scopes,
+                    self.module_env,
+                ) = saved_context
 
     def _exec_augassign(
         self, node: ast.AugAssign, env: Env, scope: ScopeInfo
@@ -1912,6 +2007,7 @@ class Interpreter:
 
     # -- expressions -----------------------------------------------------
     def _eval(self, node: ast.expr, env: Env, scope: ScopeInfo) -> Any:
+        self._set_frame_location(node, only_same_line=True)
         self._tick()
 
         if isinstance(node, ast.Constant):
@@ -2093,6 +2189,7 @@ class Interpreter:
                     )
                 kwargs[keyword.arg] = self._eval(keyword.value, env, scope)
 
+        self._set_frame_location(node, only_same_line=True)
         return self._invoke(func, args, kwargs)
 
     def _eval_subscript_key(
@@ -2188,6 +2285,7 @@ def run(
     input_fn: Callable[[str], str] | None = None,
     limits: ExecutionLimits | None = None,
     module_root: str | Path | None = None,
+    trace_hook: Callable[[TraceEvent], None] | None = None,
 ) -> None:
     """Execute an AkuuPy source string using a fresh interpreter."""
 
@@ -2197,6 +2295,7 @@ def run(
         input_fn=input_fn,
         limits=limits,
         module_root=module_root,
+        trace_hook=trace_hook,
     )
     interpreter.execute(source, filename=filename)
 
@@ -2209,6 +2308,7 @@ def run_file(
     input_fn: Callable[[str], str] | None = None,
     limits: ExecutionLimits | None = None,
     module_root: str | Path | None = None,
+    trace_hook: Callable[[TraceEvent], None] | None = None,
 ) -> None:
     """Execute an AkuuPy ``.ak`` file using a fresh interpreter."""
 
@@ -2218,6 +2318,7 @@ def run_file(
         input_fn=input_fn,
         limits=limits,
         module_root=module_root,
+        trace_hook=trace_hook,
     )
     interpreter.run_file(path)
 
