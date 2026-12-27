@@ -73,8 +73,8 @@ allowlist, resource limits, examples, and security boundary.
 AkuuPy **0.4.0** focuses on developer tooling rather than language expansion.
 It keeps the 0.3.0 translator, validator, scope analyzer, AST interpreter, and
 sandbox boundary intact; no keywords, builtins, methods, or runtime semantics
-were added or changed for `.ak` programs. The prepared 0.4.0 source has not yet
-been tagged or published as a GitHub Release.
+were added or changed for `.ak` programs. AkuuPy 0.4.0 is released under the
+MIT License.
 
 ### Error codes, phases, and hints
 
@@ -147,6 +147,12 @@ been tagged or published as a GitHub Release.
 - `BUILTIN_NAMES` remains 25 names, `_METHOD_ALLOWLIST` remains the same six
   built-in types, and the 21 keyword mappings and 31 built-in exception classes
   are unchanged.
+
+### License
+
+- AkuuPy 0.4.0 is distributed under the [MIT License](LICENSE),
+  Copyright (c) 2026 Akuu Developer. The `LICENSE` file is included in the
+  source repository and release archives.
 
 ---
 
@@ -267,15 +273,17 @@ analysis, and AST evaluation remain custom and sandboxed; no host `eval`,
 
 ### Installation
 
-AkuuPy 0.4.0 is prepared as source on the
-`feature/0.4.0-developer-tools` branch and has not yet been tagged, archived,
-or published as a GitHub Release. The existing public `v0.3.0` release and its
-`AkuuPy-0.3.0.tar.gz` archive remain available. AkuuPy is not published on
-PyPI and has no build step.
+AkuuPy 0.4.0 is distributed as source. Download and extract the
+`AkuuPy-0.4.0.tar.gz` archive from the
+[v0.4.0 GitHub Release](https://github.com/salanabdi747-blip/AkuuPy/releases/tag/v0.4.0),
+or clone the repository and check out `v0.4.0`. The earlier `v0.3.0` release
+and its `AkuuPy-0.3.0.tar.gz` archive remain available. AkuuPy is not
+published on PyPI and has no build step.
 
-1. Clone the repository and check out the 0.4.0 development branch, or use the
-   existing 0.3.0 release archive for the previous release. Open a terminal in
-   the repository root (or extracted `AkuuPy-0.3.0/` directory for 0.3.0).
+1. Download and extract `AkuuPy-0.4.0.tar.gz`, or clone the repository and
+   check out `v0.4.0` (or the 0.3.0 release archive for the previous release).
+   Open a terminal in the extracted `AkuuPy-0.4.0/` directory or the repository
+   root (or `AkuuPy-0.3.0/` for 0.3.0).
 2. Install **Python 3.12 or newer**. Check it with `python --version` (on
    Windows, `py -3.12 --version` also works if you use the Python launcher).
    AkuuPy uses only the Python standard library; `requirements.txt` contains no
@@ -2447,9 +2455,6 @@ between releases.
   and review rules.
 - [SECURITY.md](SECURITY.md) — vulnerability reporting, scope, and secure-use
   guidance.
+- [LICENSE](LICENSE) — MIT License, Copyright (c) 2026 Akuu Developer.
 
-AkuuPy currently has **no `LICENSE` file**. A public repository without a
-license does not grant general permission to reuse, modify, or redistribute the
-source code; default copyright rules apply. Choosing a license requires an
-explicit maintainer decision, and no license should be assumed until a `LICENSE`
-file is published.
+AkuuPy is released under the [MIT License](LICENSE).

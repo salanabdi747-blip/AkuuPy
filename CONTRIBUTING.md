@@ -27,11 +27,10 @@ well-scoped language features are welcome.
 - **Do not commit generated or local files.** `__pycache__/`, `*.pyc`, virtual
   environments, archives, coverage output, editor metadata, and local secrets
   are covered by `.gitignore`.
-- **No license yet.** AkuuPy currently has no `LICENSE` file. A public repository
-  without a license does not grant general permission to reuse, modify, or
-  redistribute the source code; default copyright rules apply. Do not claim or
-  assume a license for the project or for contributions until the maintainers
-  make an explicit licensing decision and publish a `LICENSE` file.
+- **Keep licensing consistent.** AkuuPy is released under the MIT License in
+  `LICENSE` (Copyright (c) 2026 Akuu Developer). Do not add conflicting license
+  terms, remove the `LICENSE` file, or claim a different license for the
+  project.
 
 ## Development setup
 
@@ -60,7 +59,7 @@ Run the full suite from the project root:
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite contains 359 tests for the prepared 0.4.0 release (15 translator, 56
+The suite contains 359 tests for the 0.4.0 release (15 translator, 56
 interpreter, 43 CLI, 99 0.2.0 features, 96 0.3.0 features, and 50 0.4.0
 features). CLI tests spawn subprocesses using `sys.executable`, so they work
 inside a virtual environment.

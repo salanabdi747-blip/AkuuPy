@@ -3,17 +3,17 @@
 All notable changes to AkuuPy are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and release numbers use
 [Semantic Versioning](https://semver.org/). Earlier release dates were not
-recorded in this repository; dates are recorded for 0.3.0 and the prepared
-0.4.0 entry.
+recorded in this repository; dates are recorded for the 0.3.0 and 0.4.0
+releases.
 
-## [0.4.0] - 2026-12-26
+## [0.4.0] - 2026-12-27
 
 AkuuPy 0.4.0 ("Developer Tools") is a backward-compatible developer-tooling
 expansion of 0.3.0. It preserves the 21 keywords, 25-name builtin whitelist,
 method allowlist, 31 built-in exception classes, execution limits, examples,
-and interpreter security boundary. This entry records the prepared release on
-`feature/0.4.0-developer-tools`; 0.4.0 has not yet been tagged, archived, or
-published as a GitHub Release.
+and interpreter security boundary. AkuuPy 0.4.0 is released under the MIT
+License, and the `AkuuPy-0.4.0.tar.gz` source archive is attached to the
+`v0.4.0` GitHub Release.
 
 ### Added
 
@@ -56,6 +56,9 @@ published as a GitHub Release.
   `check`, trace API, and `run --trace`; the complete suite is 359 tests.
   README documents the developer tools, JSON schema, diagnostic codes, and
   tracing behavior.
+- **MIT License:** added the standard MIT License as `LICENSE`
+  (Copyright (c) 2026 Akuu Developer), updated README/CONTRIBUTING licensing
+  references, and included `LICENSE` in the source archive.
 
 ### Changed
 
@@ -68,7 +71,7 @@ published as a GitHub Release.
   `test_version_is_0_4_0_everywhere`. No test was deleted or weakened.
 - README release notes, quick start, CLI reference, error reference,
   architecture, tests, extending guidance, and project layout were updated for
-  the developer tools and the 0.4.0 branch.
+  the developer tools and the 0.4.0 release.
 
 ### Security
 

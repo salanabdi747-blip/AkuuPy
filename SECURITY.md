@@ -10,12 +10,13 @@ boundary and known limitations are documented in the README sections
 
 | Version | Security support |
 | --- | --- |
-| 0.4.0 (prepared) | Developer Tools line on `feature/0.4.0-developer-tools`; not yet tagged or published as a GitHub Release. Security review covers it together with the current public line. |
-| 0.3.x | Current public release line; security fixes target this line. |
-| Earlier than 0.3 | Not supported for security fixes. Upgrade to 0.3.x (or the prepared 0.4.0 branch when testing the next release). |
+| 0.4.x | Current release line; security fixes target this line. |
+| 0.3.x | Previous release line; upgrade to 0.4.x. |
+| Earlier than 0.3 | Not supported for security fixes. Upgrade to 0.4.x. |
 
-Always reproduce security issues against the latest available 0.3.x source, or
-against the prepared 0.4.0 branch when the issue involves developer tools.
+Always reproduce security issues against the latest available 0.4.x source
+(or the latest 0.3.x source when verifying whether an issue also affects the
+previous line).
 
 ## Reporting a vulnerability
 
@@ -129,9 +130,9 @@ test.
 - Treat `input_fn`, streams, and any host code that embeds AkuuPy as trusted.
 - Keep limits tightened for public or embedded execution; do not raise them
   without understanding the memory and host-call cost.
-- Use the latest available source (public 0.3.x, or the prepared 0.4.0 branch
-  when evaluating developer tools) and run the test suite, including the
-  security/limit tests in `tests/test_v03_features.py` and
-  `tests/test_v04_features.py`, after local changes.
+- Use the latest available source (0.4.x, or 0.3.x when reproducing an issue
+  that predates 0.4.0) and run the test suite, including the security/limit
+  tests in `tests/test_v03_features.py` and `tests/test_v04_features.py`, after
+  local changes.
 - AkuuPy has no third-party runtime dependencies, which keeps the supply chain
   limited to Python and the standard library.
