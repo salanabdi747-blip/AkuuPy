@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, Callable, TYPE_CHECKING
+from typing import Any, Callable, Mapping, TYPE_CHECKING
 
 from ._analysis import ScopeInfo
 
@@ -238,6 +238,7 @@ class AkuuModule:
     env: Env | None = None
     children: dict[str, "AkuuModule"] = field(default_factory=dict)
     path: Any = None
+    exports: Mapping[str, Any] | None = None
 
     def __repr__(self) -> str:
         return f"<module '{self.name}'>"

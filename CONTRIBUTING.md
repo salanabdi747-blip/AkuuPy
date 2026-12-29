@@ -44,7 +44,7 @@ python -m venv .venv
 # Windows cmd:        .venv\Scripts\activate.bat
 # Linux/macOS:        source .venv/bin/activate
 
-python main.py --version          # expected: akuupy 0.4.0
+python main.py --version          # expected: akuupy 0.5.0
 python -m unittest discover -s tests -t .
 ```
 
@@ -59,10 +59,10 @@ Run the full suite from the project root:
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite contains 359 tests for the 0.4.0 release (15 translator, 56
-interpreter, 43 CLI, 99 0.2.0 features, 96 0.3.0 features, and 50 0.4.0
-features). CLI tests spawn subprocesses using `sys.executable`, so they work
-inside a virtual environment.
+The suite contains 471 tests for the 0.5.0 release (15 translator, 56
+interpreter, 43 CLI, 99 0.2.0 features, 96 0.3.0 features, 50 0.4.0
+features, and 112 0.5.0 features). CLI tests spawn subprocesses using
+`sys.executable`, so they work inside a virtual environment.
 
 Also check the bundled examples and a few CLI paths:
 
@@ -74,15 +74,19 @@ python main.py check examples/custom_errors.ak
 python main.py check --json examples/hello.ak examples/modules/main.ak
 python main.py run examples/modules/main.ak
 python main.py run examples/conditions.ak --trace
+python main.py run examples/stdlib/math.ak
+python main.py run examples/stdlib/time.ak
+python main.py run examples/stdlib/json.ak
 python -m akuupy --version
 python -m compileall -q akuupy tests main.py
 ```
 
-All 14 bundled `.ak` files must pass `check`; the 13 runnable programs (all
+All 17 bundled `.ak` files must pass `check`; the 16 runnable programs (all
 except the helper module `examples/modules/xisaab.ak`) must exit with status 0.
-Use `python main.py check <file>` for a quick static check and
-`python main.py translate <file>` to inspect keyword translation without
-executing code.
+`examples/hello.ak` needs one line of stdin (for example `echo Ayaan | python
+main.py run examples/hello.ak`). Use `python main.py check <file>` for a quick
+static check and `python main.py translate <file>` to inspect keyword
+translation without executing code.
 
 ## Where to make changes
 
@@ -102,8 +106,23 @@ executing code.
   catchable from `.ak` code.
 - **Modules:** keep all path validation, resolution, and caching inside the
   interpreter's loader (`akuupy/interpreter.py`); do not call Python's import
-  machinery. Add traversal, symlink, cycle, cache, and read-only namespace
-  tests for loader changes.
+  machinery. Keep the reserved virtual `stdlib` namespace ahead of local lookup
+  with no local fallback. Add traversal, symlink, cycle, cache, and read-only
+  namespace tests for loader changes.
+- **Standard library (0.5.0 approved scope only):** the shipped leaves are
+  exactly `stdlib.xisaab`, `stdlib.waqti`, and pure in-memory `stdlib.json`
+  under `akuupy/_stdlib/`. Do not add `stdlib.fayl`, `stdlib.http`,
+  `json.read`/`json.write`, `FilePolicy`, `_paths.py`/`_io.py`, or
+  filesystem/network/JSON-policy/clock CLI flags without a separately approved
+  plan and security review. Keep exports as controlled `BuiltinFunction`
+  wrappers in read-only `AkuuModule` namespaces; keep `JsonPolicy` and
+  `StdlibPolicy` frozen and host-only. Preserve the authoritative iterative JSON
+  pre-scan before `json.loads`, defense-in-depth post-parse validation (never
+  claimed to prevent allocations already made by `json.loads`), validation
+  before emission, and bounded incremental stringify with partial-buffer
+  discard on overflow. Unknown/deferred stdlib imports must raise catchable
+  `ModuleNotFoundError`, never `SecurityError` and never a local fallback. Add
+  boundary, adversarial, and limit tests in `tests/test_v05_features.py`.
 - **Diagnostics, hints, and check output:** keep error `.code`/`.phase`/`.hint`
   metadata, `DIAGNOSTIC_CODES`, `Diagnostic.to_dict()` keys, and the default
   single-file `check` output stable or update README/CHANGELOG/tests together.
@@ -115,7 +134,10 @@ executing code.
   construction). Never expose the hook or interpreter frames to `.ak` code.
   Update `tests/test_v04_features.py` and README.
 - **Limits:** update `ExecutionLimits` in `akuupy/_runtime.py`, CLI flags in
-  `akuupy/cli.py`, README limits, and enforcement tests together.
+  `akuupy/cli.py`, README limits, and enforcement tests together. Standard
+  library bounds live in frozen `JsonPolicy`/`StdlibPolicy` (`akuupy/_stdlib/
+  _policy.py`) and fixed time caps in `akuupy/_stdlib/waqti.py`; keep resource
+  limit failures as uncatchable `ExecutionLimitError`.
 
 The README's "Extending AkuuPy" section has more detail. Keep `README.md` and
 `CHANGELOG.md` in sync with user-visible changes.

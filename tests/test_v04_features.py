@@ -126,9 +126,9 @@ class V04TestCase(unittest.TestCase):
 
 
 class V04VersionAndApiTests(V04TestCase):
-    def test_version_is_0_4_0_everywhere(self) -> None:
-        self.assertEqual(AKUUPY_VERSION, "0.4.0")
-        self.assertEqual(akuupy.__version__, "0.4.0")
+    def test_version_is_0_5_0_everywhere(self) -> None:
+        self.assertEqual(AKUUPY_VERSION, "0.5.0")
+        self.assertEqual(akuupy.__version__, "0.5.0")
         self.assertEqual(len(KEYWORD_SPECS), 21)
 
     def test_cli_version_entry_points(self) -> None:
@@ -136,7 +136,7 @@ class V04VersionAndApiTests(V04TestCase):
             with self.subTest(runner=runner.__name__):
                 result = runner("--version")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, "akuupy 0.4.0\n")
+                self.assertEqual(result.stdout, "akuupy 0.5.0\n")
                 self.assertEqual(result.stderr, "")
 
     def test_developer_tool_public_exports(self) -> None:
@@ -249,8 +249,8 @@ class V04ErrorMetadataTests(V04TestCase):
         self.assertEqual(error.feature, "import")
         self.assertEqual(error.code, "AKU0003")
         self.assertEqual(error.phase, "validation")
-        self.assertIn("AkuuPy 0.4.0", error.hint)
-        self.assertIn("'Language supported in 0.4'", error.hint)
+        self.assertIn("AkuuPy 0.5.0", error.hint)
+        self.assertIn("'Language supported in 0.5'", error.hint)
         self.assertIn("Maanta lama taageero: import.", error.format())
 
     def test_security_error_has_code_and_hint(self) -> None:
@@ -668,7 +668,7 @@ class V04CheckCliTests(V04TestCase):
         self.assertEqual(unsupported_diag["code"], "AKU0003")
         self.assertEqual(unsupported_diag["phase"], "validation")
         self.assertEqual(unsupported_diag["type"], "UnsupportedFeatureError")
-        self.assertIn("AkuuPy 0.4.0", unsupported_diag["hint"])
+        self.assertIn("AkuuPy 0.5.0", unsupported_diag["hint"])
         self.assertEqual(security_diag["code"], "AKU0004")
         self.assertEqual(security_diag["phase"], "security")
         self.assertEqual(security_diag["type"], "SecurityError")

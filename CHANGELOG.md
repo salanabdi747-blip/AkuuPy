@@ -6,6 +6,130 @@ All notable changes to AkuuPy are documented in this file. The format follows
 recorded in this repository; dates are recorded for the 0.3.0 and 0.4.0
 releases.
 
+## [0.5.0] - 2026-12-30
+
+AkuuPy 0.5.0 ("Standard Library") was released on 2026-12-30 as a
+backward-compatible standard-library expansion of 0.4.0 implemented under
+Revision 4 of the 0.5.0 plan. The verified source archive
+`AkuuPy-0.5.0.tar.gz` is attached to the `v0.5.0` GitHub Release. AkuuPy 0.5.0
+is distributed under the MIT License. It preserves the 21 keywords, 25-name builtin whitelist,
+six exact-type method allowlists, 31 built-in exception classes, AST
+restrictions, execution limits, developer tools, local `.ak` modules, and
+interpreter security boundary. It adds **no filesystem or network capability**.
+
+### Added
+
+- **Exactly three standard-library leaves** under the reserved virtual
+  `stdlib` namespace, exposed as read-only `AkuuModule` objects containing
+  controlled `BuiltinFunction` wrappers and scalar constants:
+  - `stdlib.xisaab` (22 exports): `PI`, `E`, `TAU`, `sqrt`, `floor`, `ceil`,
+    `log`, `log10`, `log2`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`,
+    `atan`, `atan2`, `degrees`, `radians`, `isfinite`, `isnan`, `isinf`.
+    Exact `int`/`float` arguments only (`bool` rejected); uniform binary64
+    conversion except direct `int` handling for `floor`/`ceil` and predicates;
+    `floor`/`ceil` results checked against `max_integer_bits`; controlled
+    `TypeError`/`ValueError`/`OverflowError` messages.
+  - `stdlib.waqti` (5 exports): `now`, `now_utc`, `format`, `add`, `diff` over
+    strict ISO-8601 strings at second precision. Date-only/naive inputs are UTC;
+    `now()` reads the trusted clock once and converts the same instant to host
+    local time; `now_utc()` returns the same instant in UTC; microseconds are
+    truncated. Format tokens are `YYYY`, `MM`, `DD`, `HH`, `mm`, `SS`, and
+    `OFFSET`, with backslash literal escaping. `add(value, *, days=0, hours=0,
+    minutes=0, seconds=0)` preserves the stated offset and checks years
+    `0001..9999`; `diff(a, b)` returns exact seconds `b - a`. ISO input and
+    format patterns are capped at 64 and 256 code points (`ExecutionLimitError`
+    otherwise).
+  - `stdlib.json` (2 exports): strict pure in-memory `parse(text)` and bounded
+    incremental `stringify(value, *, indent=None)`. There is no `read`,
+    `write`, `load`, `loads`, `dump`, or `dumps`.
+- **Host-side policy API:** frozen `JsonPolicy(max_chars=1_000_000,
+  max_depth=64, max_nodes=100_000, max_string_length=1_000_000,
+  max_integer_digits=4_300)` and `StdlibPolicy(json=JsonPolicy(), clock=None)`,
+  exported from `akuupy`. `JsonPolicy` validates exact non-bool positive `int`
+  fields, `max_depth` in `1..128`, and `max_integer_digits` in `1..4_300`
+  (`ValueError` otherwise). `StdlibPolicy` requires a `JsonPolicy` and an
+  optional callable clock (`TypeError` otherwise). `Interpreter(...)`, `run(...)`,
+  and `run_file(...)` accept an optional `stdlib_policy=None` keyword;
+  `Interpreter.stdlib_policy` is read-only and preserved across runs while
+  per-run stdlib namespaces are rebuilt. There is no `FilePolicy`.
+- **Strict JSON parsing:** exact `str` input; `max_chars` is checked before
+  scanning; an authoritative iterative strict-grammar pre-scan runs before
+  `json.loads` and enforces `max_depth`, `max_nodes` (values plus object keys),
+  `limits.max_sequence_length` containers, decoded string/key length
+  `min(max_string_length, limits.max_sequence_length)` (simple escapes and
+  surrogate pairs counted per decoded code point), and `max_integer_digits`.
+  `NaN`/`Infinity`/trailing data/malformed grammar are rejected by the pre-scan.
+  Duplicate keys (including escape-equivalent keys) and non-finite float
+  overflow raise `ValueError` during the bounded host parse. Integers are
+  parsed in chunks independent of `sys.int_max_str_digits` and checked against
+  `max_integer_bits` after bounded conversion. Post-parse validation is
+  defense-in-depth only; it does not claim to prevent allocations already made
+  by `json.loads`.
+- **Bounded JSON serialization:** accepts exact `None`, `bool`, `int`, finite
+  `float`, `str`, `list`, `tuple`, and `dict` with exact `str` keys;
+  `indent` is `None` or an exact non-bool `int` in `0..16`. Validation before
+  emission checks cycles, depth, nodes, strings/keys, containers, integer
+  digits, and integer bits. Bounded incremental emission checks the remaining
+  budget `min(max_chars, max_sequence_length)` before every append (strings and
+  keys one input code point at a time, structural/indent text chunked, integer
+  digits in fixed-size chunks), discards the partial buffer on overflow, and
+  never returns a partial string. Output matches canonical
+  `json.dumps(..., ensure_ascii=False, allow_nan=False, indent=indent)` for
+  supported values without calling `json.dumps` on a complete value, user
+  string, or key.
+- **Standard-library examples:** `examples/stdlib/math.ak`,
+  `examples/stdlib/time.ak`, and `examples/stdlib/json.ak` are deterministic,
+  pure in-memory examples.
+- **Tests:** `tests/test_v05_features.py` adds **112 tests** across policy,
+  namespace, math, time, JSON parse/stringify, JSON security, CLI, and
+  deferred-absence coverage. The complete suite is **471 tests** (359-test
+  pre-0.5 baseline plus 112 new tests).
+- **Documentation:** README documents the full 0.5.0 stdlib API, policy fields,
+  resource boundaries, error contract, security guarantees/limitations, and
+  deferred scope; `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`,
+  `requirements.txt`, and the roadmap implementation status are updated.
+
+### Changed
+
+- `AKUUPY_VERSION`, `akuupy.__version__`, `python main.py --version`, and
+  `python -m akuupy --version` report `0.5.0`; error hints reference AkuuPy
+  0.5.0.
+- Obsolete version/hint assertions in `tests/test_cli.py`,
+  `tests/test_v02_features.py`, `tests/test_v03_features.py`, and
+  `tests/test_v04_features.py` were updated to `0.5.0`. The
+  `tests/test_v04_features.py` version test was renamed
+  `test_version_is_0_5_0_everywhere`; the older `tests/test_v02_features.py`
+  method name `test_version_is_0_4_0_everywhere` was kept for history while its
+  assertions now check `0.5.0`. No existing test was deleted, skipped, or
+  weakened.
+- Local `.ak` module loading is unchanged for non-`stdlib` names, but the
+  reserved `stdlib` prefix now resolves before local lookup and never falls
+  back to local `stdlib.ak`/`stdlib/*` files.
+
+### Security
+
+- **No filesystem or network capability is added.** `stdlib.fayl`,
+  `stdlib.http`, `json.read`/`json.write`, `FilePolicy`, `_paths.py`/`_io.py`,
+  and filesystem/network/JSON-policy/clock CLI flags are deferred entirely and
+  absent in every form. `soo_geli stdlib`, deferred `stdlib.fayl`/`stdlib.http`
+  (including submodule spellings), and unknown `stdlib.*` names raise catchable
+  `ModuleNotFoundError` when executed, never `SecurityError`, and never fall
+  back to local files. Static `check` remains static-only and `check --json`
+  keeps its exact schema.
+- Stdlib namespaces are read-only; module attribute assignment/deletion raises
+  uncatchable `UnsupportedFeatureError` (`AKU0003`, `attribute
+  assignment/deletion`). No approved stdlib function raises `SecurityError`.
+  Resource-limit violations raise uncatchable `ExecutionLimitError`. Catchable
+  type/value/overflow/clock-contract failures use constructed sanitized
+  messages with no raw host exception text.
+- No new keywords, builtins, method allowlist entries, exception classes, AST
+  nodes, dependencies, or CLI flags were added. `BUILTIN_NAMES` remains 25
+  names, `_METHOD_ALLOWLIST` remains the same six built-in value types, and the
+  31 exception classes are unchanged.
+- AkuuPy remains explicitly **not an OS sandbox** and adds no filesystem
+  sandbox claim. See `SECURITY.md` and the README security and limitations
+  sections for the precise JSON parse/stringify and clock boundaries.
+
 ## [0.4.0] - 2026-12-27
 
 AkuuPy 0.4.0 ("Developer Tools") is a backward-compatible developer-tooling

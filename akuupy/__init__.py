@@ -28,6 +28,7 @@ from .errors import (
     TranslationError,
     UnsupportedFeatureError,
 )
+from ._stdlib._policy import JsonPolicy, StdlibPolicy
 from .interpreter import ExecutionLimits, Interpreter, run, run_file
 from .keywords import (
     AKUUPY_VERSION,
@@ -60,6 +61,7 @@ __all__ = [
     "ExecutionLimitError",
     "ExecutionLimits",
     "Interpreter",
+    "JsonPolicy",
     "KEYWORDS",
     "KEYWORD_SPECS",
     "KeywordSpec",
@@ -67,6 +69,7 @@ __all__ = [
     "Replacement",
     "RuntimeFrame",
     "SecurityError",
+    "StdlibPolicy",
     "TRANSLATION_MAP",
     "TraceEvent",
     "TranslationError",

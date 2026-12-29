@@ -1941,8 +1941,8 @@ class V02SecurityTests(V02TestCase):
 
 class V02RegressionTests(V02TestCase):
     def test_version_is_0_4_0_everywhere(self) -> None:
-        self.assertEqual(AKUUPY_VERSION, "0.4.0")
-        self.assertEqual(akuupy.__version__, "0.4.0")
+        self.assertEqual(AKUUPY_VERSION, "0.5.0")
+        self.assertEqual(akuupy.__version__, "0.5.0")
 
     def test_keyword_registry_has_0_3_additions(self) -> None:
         self.assertEqual(len(TRANSLATION_MAP), 21)

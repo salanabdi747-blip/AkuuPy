@@ -1,4 +1,4 @@
-# AkuuPy 0.4.0
+# AkuuPy 0.5.0
 
 **AkuuPy** is a Somali/English mixed programming language toolchain built on
 Python. You write `.ak` source files that mix Somali keywords (`daabac`,
@@ -35,25 +35,32 @@ haddii_qalad_dhaco Exception as e:
 Mimi wuu hadlayaa (miyaw)
 ```
 
-AkuuPy **0.4.0** ("Developer Tools") is a backward-compatible expansion of
-0.3.0. It adds **stable error codes and hints**, **structured JSON
-diagnostics**, **multi-file `check`**, and **opt-in execution tracing**, while
-preserving the 0.3.0 language, 21 keywords, 25-name builtin whitelist, method
-allowlist, resource limits, examples, and security boundary.
+AkuuPy **0.5.0** ("Standard Library") is a backward-compatible expansion of
+0.4.0. It adds three approved standard-library leaves — `stdlib.xisaab`
+(mathematics), `stdlib.waqti` (ISO-8601 date/time), and pure in-memory
+`stdlib.json` (strict parse and bounded stringify) — plus host-side
+`JsonPolicy`/`StdlibPolicy` configuration. It adds **no filesystem or network
+capability**: `stdlib.fayl`, `stdlib.http`, `json.read`/`json.write`,
+`FilePolicy`, and filesystem, network, JSON-policy, or clock CLI flags are
+deferred and unavailable. The 0.4.0 language, 21 keywords, 25-name builtin
+whitelist, six-type method allowlist, 31 exception classes, resource limits,
+developer tools, and security boundary are preserved.
 
 ---
 
 ## Contents
 
+- [Release notes (0.5.0)](#release-notes-050)
 - [Release notes (0.4.0)](#release-notes-040)
 - [Release notes (0.3.0)](#release-notes-030)
 - [Quick start](#quick-start)
 - [Keywords](#keywords)
-- [Language supported in 0.4](#language-supported-in-04)
+- [Language supported in 0.5](#language-supported-in-05)
 - [Collections, strings, and functions](#collections-strings-and-functions)
 - [Classes, objects, and inheritance](#classes-objects-and-inheritance)
 - [Exceptions and custom errors](#exceptions-and-custom-errors)
 - [Local `.ak` modules and import rules](#local-ak-modules-and-import-rules)
+- [Standard library (`stdlib`)](#standard-library-stdlib)
 - [Command-line interface](#command-line-interface)
 - [Developer tools: diagnostics and tracing](#developer-tools-diagnostics-and-tracing)
 - [Bundled examples](#bundled-examples)
@@ -65,6 +72,128 @@ allowlist, resource limits, examples, and security boundary.
 - [Extending AkuuPy](#extending-akuupy)
 - [Project layout](#project-layout)
 - [Project documents](#project-documents)
+
+---
+
+## Release notes (0.5.0)
+
+AkuuPy **0.5.0** ("Standard Library") is a backward-compatible expansion of
+0.4.0 under Revision 4 of the 0.5.0 plan. It preserves the language, 21
+keywords, 25-name builtin whitelist, six exact-type method allowlists, 31
+built-in exception classes, AST restrictions, developer tools, and local `.ak`
+module behavior. AkuuPy 0.5.0 is distributed under the [MIT License](LICENSE).
+
+### Added
+
+- **Exactly three standard-library leaves** under the reserved virtual
+  `stdlib` namespace:
+  - `stdlib.xisaab` — `PI`, `E`, `TAU`, `sqrt`, `floor`, `ceil`, `log`,
+    `log10`, `log2`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
+    `atan2`, `degrees`, `radians`, `isfinite`, `isnan`, `isinf`.
+  - `stdlib.waqti` — `now`, `now_utc`, `format`, `add`, `diff` over strict
+    ISO-8601 strings with second precision.
+  - `stdlib.json` — strict, pure in-memory `parse` and bounded incremental
+    `stringify`; no `read`, `write`, path, or file-handle API exists.
+- **Host-side policy API:** frozen `JsonPolicy(max_chars=1_000_000,
+  max_depth=64, max_nodes=100_000, max_string_length=1_000_000,
+  max_integer_digits=4_300)` and `StdlibPolicy(json=..., clock=None)`, both
+  exported from `akuupy`. `Interpreter(...)`, `run(...)`, and `run_file(...)`
+  accept an optional `stdlib_policy=None` keyword; existing calls are
+  unchanged. Policies are trusted embedder configuration, never writable from
+  `.ak`; invalid values fail policy construction with host `ValueError` or
+  `TypeError`.
+- **Strict JSON parsing:** exact `str` input; `max_chars` checked before
+  scanning; an authoritative iterative strict-grammar pre-scan before
+  `json.loads` enforcing depth, value/key nodes, container lengths, decoded
+  string/key lengths (escape- and Unicode-surrogate-aware), and integer
+  decimal digits. Duplicate keys, non-finite constants/overflow, trailing data,
+  and malformed syntax raise catchable `ValueError`. Integer parse/format is
+  chunked and independent of host `sys.int_max_str_digits`. Post-parse
+  validation is defense-in-depth only and is not claimed to prevent host
+  allocations already made by `json.loads`.
+- **Bounded JSON serialization:** exact supported types only
+  (`None`, `bool`, `int`, finite `float`, `str`, `list`, `tuple`, and `dict`
+  with exact `str` keys); `indent` is `None` or an exact non-bool `int` in
+  `0..16`. A pre-emission validation pass checks cycles, depth, nodes,
+  strings/keys, containers, digits, and integer bits before output. Bounded
+  incremental escaping/emission checks the remaining budget
+  (`min(max_chars, max_sequence_length)`) before every append and discards
+  the partial buffer on overflow; no full `json.dumps` runs on a user value,
+  string, or key and no unbounded escaped intermediate is built.
+- **ISO time API:** strict date/date-time grammar, date-only and naive inputs
+  interpreted as UTC, injected trusted clock via `StdlibPolicy(clock=...)`,
+  `now()` = one clock read converted to host local time, `now_utc()` = the
+  same instant in UTC, microseconds truncated; format tokens `YYYY`, `MM`,
+  `DD`, `HH`, `mm`, `SS`, `OFFSET` with backslash literal escaping; exact
+  integer `add(value, *, days=0, hours=0, minutes=0, seconds=0)` preserving the
+  stated offset; `diff(a, b)` returns exact seconds `b - a`.
+- **Standard-library examples:** `examples/stdlib/math.ak`,
+  `examples/stdlib/time.ak`, and `examples/stdlib/json.ak` are deterministic,
+  pure in-memory examples with no filesystem or network access.
+- **Tests:** `tests/test_v05_features.py` adds **112 tests** covering the
+  policy/namespace contract, all three modules, boundary/adversarial JSON
+  cases, security/containment, CLI behavior, and deferred-absence checks. The
+  complete suite is **471 tests** (15 translator, 56 interpreter, 43 CLI, 99
+  0.2.0 features, 96 0.3.0 features, 50 0.4.0 features, and 112 0.5.0
+  features), all passing.
+- **Documentation:** README has the full 0.5.0 standard-library API, policy,
+  resource-limit, error, and security documentation; `SECURITY.md`,
+  `CONTRIBUTING.md`, `CHANGELOG.md`, and `requirements.txt` are updated for
+  0.5.0; the roadmap plan records implementation status without changing the
+  approved Revision 4 scope or decisions.
+
+### Changed
+
+- `AKUUPY_VERSION`, `akuupy.__version__`, `python main.py --version`, and
+  `python -m akuupy --version` report `0.5.0`; error hints reference AkuuPy
+  0.5.0.
+- Only obsolete version/hint assertions in `tests/test_cli.py`,
+  `tests/test_v02_features.py`, `tests/test_v03_features.py`, and
+  `tests/test_v04_features.py` were updated for 0.5.0; no existing test was
+  deleted, skipped, or weakened. The `tests/test_v04_features.py` version test
+  was renamed `test_version_is_0_5_0_everywhere`; the older
+  `tests/test_v02_features.py` method name `test_version_is_0_4_0_everywhere`
+  was kept for history while its assertions now check `0.5.0`.
+- CLI commands and flags are unchanged. There are no `--file-root`,
+  `--allow-file`, `--allow-network`, JSON-policy, or clock options; `check`
+  remains static-only and does not load stdlib or local imports, and
+  `check --json` keeps its exact schema.
+
+### Security and deferred scope
+
+- **No filesystem capability and no network capability** are added in 0.5.0.
+  There is no filesystem sandbox claim. `stdlib.fayl`, `stdlib.http`,
+  `json.read`, `json.write`, `FilePolicy`, `_paths.py`/`_io.py`, and
+  filesystem/network CLI flags are deferred entirely and are absent in every
+  form. Importing `stdlib`, `stdlib.fayl` (or submodules), `stdlib.http` (or
+  submodules), or any unknown `stdlib.*` name raises catchable
+  `ModuleNotFoundError` when executed, never `SecurityError`, and never falls
+  back to local files. Static `check` accepts valid dotted import syntax
+  without loading imports.
+- Standard-library module namespaces are read-only `AkuuModule` objects that
+  expose only controlled `BuiltinFunction` wrappers and scalar constants. No
+  host module, function, class, datetime, JSON object, file handle, or socket
+  is reachable. Module attribute assignment/deletion raises the existing
+  uncatchable `UnsupportedFeatureError` (`AKU0003`, `attribute
+  assignment/deletion`). No approved stdlib function raises `SecurityError`.
+- Resource-limit failures raise uncatchable `ExecutionLimitError`; catchable
+  malformed/type/overflow/clock-contract errors use controlled sanitized
+  messages and never raw host exception text. The interpreter keeps its
+  existing 31 exception classes; no new keywords, builtins, method allowlist
+  entries, AST nodes, or third-party dependencies were added.
+
+### Compatibility
+
+- Existing `.ak` programs that do not import `stdlib.*` keep their 0.4.0
+  behavior. The `stdlib` root is reserved and takes precedence over local
+  `stdlib.ak`/`stdlib/*` files; local modules such as
+  `examples/modules/xisaab.ak` are unaffected. `StdlibPolicy()` defaults and
+  `JsonPolicy` defaults are available to every new interpreter; existing
+  `Interpreter`/`run`/`run_file` calls are backward compatible.
+- The previously verified 0.4.0 baseline of 359 tests, 14 static example
+  checks, and 13 runnable examples remains preserved; fresh 0.5.0 verification
+  covers all 471 tests and all 17 bundled `.ak` files (16 standalone runnable
+  programs plus the `examples/modules/xisaab.ak` helper).
 
 ---
 
@@ -273,17 +402,13 @@ analysis, and AST evaluation remain custom and sandboxed; no host `eval`,
 
 ### Installation
 
-AkuuPy 0.4.0 is distributed as source. Download and extract the
-`AkuuPy-0.4.0.tar.gz` archive from the
-[v0.4.0 GitHub Release](https://github.com/salanabdi747-blip/AkuuPy/releases/tag/v0.4.0),
-or clone the repository and check out `v0.4.0`. The earlier `v0.3.0` release
-and its `AkuuPy-0.3.0.tar.gz` archive remain available. AkuuPy is not
-published on PyPI and has no build step.
+AkuuPy 0.5.0 was released on 2026-12-30 as source under the `v0.5.0` tag. The
+source archive `AkuuPy-0.5.0.tar.gz` is attached to the GitHub Release. AkuuPy
+is not published on PyPI and has no build step. The earlier `v0.4.0` and
+`v0.3.0` releases and their source archives remain available.
 
-1. Download and extract `AkuuPy-0.4.0.tar.gz`, or clone the repository and
-   check out `v0.4.0` (or the 0.3.0 release archive for the previous release).
-   Open a terminal in the extracted `AkuuPy-0.4.0/` directory or the repository
-   root (or `AkuuPy-0.3.0/` for 0.3.0).
+1. Extract the release's `AkuuPy-0.5.0.tar.gz` archive (or use the `v0.5.0`
+   source checkout). Open a terminal in the `AkuuPy-0.5.0` project root.
 2. Install **Python 3.12 or newer**. Check it with `python --version` (on
    Windows, `py -3.12 --version` also works if you use the Python launcher).
    AkuuPy uses only the Python standard library; `requirements.txt` contains no
@@ -301,8 +426,8 @@ published on PyPI and has no build step.
 4. Verify the checkout and interpreter:
 
    ```bash
-   python main.py --version                   # akuupy 0.4.0
-   python -m unittest discover -s tests -t .  # 359 tests
+   python main.py --version                   # akuupy 0.5.0
+   python -m unittest discover -s tests -t .  # 471 tests
    ```
 
 `python -m pip install -r requirements.txt` is safe but optional: the file
@@ -325,12 +450,17 @@ python main.py run examples/tuples.ak
 python main.py run examples/strings.ak
 python main.py run examples/functions.ak
 
-# New in 0.3.0
+# 0.3.0 classes, exceptions, and local modules
 python main.py run examples/classes.ak
 python main.py run examples/inheritance.ak
 python main.py run examples/exceptions.ak
 python main.py run examples/custom_errors.ak
 python main.py run examples/modules/main.ak
+
+# New in 0.5.0 standard library (pure in-memory, no files)
+python main.py run examples/stdlib/math.ak
+python main.py run examples/stdlib/time.ak
+python main.py run examples/stdlib/json.ak
 ```
 
 `python -m akuupy ...` is equivalent to `python main.py ...`.
@@ -382,7 +512,15 @@ except Exception as e:
 ### Python API
 
 ```python
-from akuupy import ExecutionLimits, Interpreter, run, run_file, translate
+from akuupy import (
+    ExecutionLimits,
+    Interpreter,
+    JsonPolicy,
+    StdlibPolicy,
+    run,
+    run_file,
+    translate,
+)
 
 translate('daabac("Salaan")')
 # 'print("Salaan")'
@@ -424,6 +562,15 @@ from akuupy import TraceEvent
 events: list[TraceEvent] = []
 run('daabac("Salaan")\n', filename="demo.ak", trace_hook=events.append)
 print(events[0].kind, events[0].function, events[0].lineno)
+
+# 0.5.0 host-side stdlib policy (trusted embedder configuration):
+policy = StdlibPolicy(
+    json=JsonPolicy(max_chars=100_000, max_depth=32),
+    clock=None,
+)
+Interpreter(stdlib_policy=policy).run(
+    'soo_geli stdlib.json as j\ndaabac(j.stringify(j.parse("[1, 2]")))\n'
+)
 ```
 
 Useful public names exported from `akuupy`:
@@ -432,14 +579,15 @@ Useful public names exported from `akuupy`:
 | --- | --- |
 | `translate(source, filename="<akuu>")` | Return translated Python source. |
 | `translate_with_details(source, filename="<akuu>")` | Return a `TranslationResult` with replacement metadata. |
-| `Interpreter(stdin=..., stdout=..., input_fn=..., limits=..., module_root=..., trace_hook=...)` | Reusable interpreter instance. `module_root` is `None` by default; when omitted, each run derives its approved root from the entry file, or the current directory for pseudo-filenames. `trace_hook` is an optional callable receiving `TraceEvent` objects. |
+| `Interpreter(stdin=..., stdout=..., input_fn=..., limits=..., module_root=..., trace_hook=..., stdlib_policy=...)` | Reusable interpreter instance. `module_root` is `None` by default; when omitted, each run derives its approved root from the entry file, or the current directory for pseudo-filenames. `trace_hook` is an optional callable receiving `TraceEvent` objects. `stdlib_policy` is an optional `StdlibPolicy` (defaults to `StdlibPolicy()`); its read-only `interpreter.stdlib_policy` property is preserved across runs while per-run stdlib namespaces are rebuilt. |
 | `interpreter.execute(source, filename="<akuu>")` / `.run(...)` | Translate, validate, analyze, and execute a string. Resets per-run state, including the module cache and exception stack. |
 | `interpreter.run_file(path)` | Read a UTF-8 `.ak` file and execute it. The interpreter's configured `module_root` is left unchanged. |
 | `interpreter.check(source, filename="<akuu>")` | Translate, parse, validate, and analyze without executing or loading modules. |
 | `interpreter.modules` | Read-only snapshot (`dict` copy) of canonical module `Path -> record` entries for the current run. |
-| `run(source, filename=..., *, stdin=None, stdout=None, input_fn=None, limits=None, module_root=None, trace_hook=None)` | One-shot string execution. |
-| `run_file(path, *, stdin=None, stdout=None, input_fn=None, limits=None, module_root=None, trace_hook=None)` | One-shot file execution. |
+| `run(source, filename=..., *, stdin=None, stdout=None, input_fn=None, limits=None, module_root=None, trace_hook=None, stdlib_policy=None)` | One-shot string execution. |
+| `run_file(path, *, stdin=None, stdout=None, input_fn=None, limits=None, module_root=None, trace_hook=None, stdlib_policy=None)` | One-shot file execution. |
 | `ExecutionLimits(...)` | Resource limits (frozen dataclass). |
+| `JsonPolicy`, `StdlibPolicy` | Frozen host-side 0.5.0 standard-library policy dataclasses; never exposed to or writable from `.ak`. |
 | `KEYWORDS`, `KEYWORD_SPECS`, `TRANSLATION_MAP`, `PYTHON_TO_AKUU`, `AKUUPY_VERSION` | Read-only keyword registry and version. |
 | `AkuuError`, `TranslationError`, `AkuuSyntaxError`, `UnsupportedFeatureError`, `AkuuRuntimeError`, `SecurityError`, `ExecutionLimitError`, `RuntimeFrame` | Error types. Every error also has `.code`, `.phase`, `.hint`, and `.to_diagnostic()`. |
 | `Diagnostic`, `diagnostic_from_error`, `diagnostic_from_os_error`, `DIAGNOSTIC_CODES` | Structured, JSON-serializable diagnostics and stable code registry. |
@@ -452,7 +600,7 @@ harness, or notebook) instead of reading from `stdin`.
 
 ## Keywords
 
-These are the **21 keywords** in AkuuPy 0.4.0. Only **exact `NAME` tokens** are
+These are the **21 keywords** in AkuuPy 0.5.0. Only **exact `NAME` tokens** are
 translated; the registry lives in `akuupy/keywords.py`.
 
 | AkuuPy | Python | Category | Example |
@@ -508,7 +656,7 @@ translated; the registry lives in `akuupy/keywords.py`.
 
 ---
 
-## Language supported in 0.4
+## Language supported in 0.5
 
 AkuuPy accepts a deliberately restricted subset of Python syntax and executes it
 with its own evaluator.
@@ -540,8 +688,10 @@ with its own evaluator.
   - `isku_day` / `try`, `haddii_qalad_dhaco` / `except` (bare, class, or tuple
     of classes, optional `as name`), `haddii_kale` / `else`, `ugu_dambayn` /
     `finally`, and `tuur_qalad` / `raise` (with optional `from`);
-  - `soo_geli` / `import` of local `.ak` modules, including aliases, dotted
-    names, and multiple comma-separated modules;
+  - `soo_geli` / `import` of local `.ak` modules (aliases, dotted names, and
+    multiple comma-separated modules) and the three approved built-in
+    `stdlib.xisaab`/`stdlib.waqti`/`stdlib.json` leaves (see
+    [Standard library (`stdlib`)](#standard-library-stdlib));
   - expression statements (bare calls).
 - **Mixed keywords** in the same program, for example:
 
@@ -576,11 +726,16 @@ Notes and intentional differences from full Python:
 - `int`/`float`/`str`/`bool` validate their positional argument counts with
   the Somali arity message, then forward to the corresponding safe Python
   builtin; host errors are wrapped as AkuuPy errors.
-- **Added per interpreter in 0.3.0 (unchanged in 0.4.0), outside `BUILTIN_NAMES`:**
+- **Added per interpreter in 0.3.0 (unchanged in 0.4.0 and 0.5.0), outside `BUILTIN_NAMES`:**
   - `super` — the controlled superclass proxy helper;
   - 31 built-in exception classes — from `BaseException` and `Exception` down
     to `ValueError`, `TypeError`, `ImportError`, `LookupError`, etc. (see
     [Built-in exception hierarchy](#built-in-exception-hierarchy)).
+- **Standard library (new in 0.5.0):** `soo_geli stdlib.xisaab`,
+  `soo_geli stdlib.waqti`, and `soo_geli stdlib.json` load read-only virtual
+  namespaces. They add no builtin names to `BUILTIN_NAMES` and no `.ak`
+  names unless imported. `soo_geli stdlib` alone and unknown/deferred
+  `stdlib.*` names raise catchable `ModuleNotFoundError` at run time.
 - `eval`, `exec`, `compile`, `open`, `getattr`, `setattr`, `hasattr`,
   `delattr`, `globals`, `locals`, `vars`, `dir`, `type`, `object`,
   `__import__`, `map`, `filter`, `iter`, `next`, `frozenset`, `bytes`, and
@@ -1315,6 +1470,516 @@ Isku dar 7 + 5: 12
   byte against interpreter steps; module source size is bounded by the file
   system and host memory, not by `max_sequence_length`.
 
+## Standard library (`stdlib`)
+
+AkuuPy 0.5.0 adds **exactly three** standard-library leaves. They are pure
+in-memory modules with no filesystem or network capability. The `stdlib` root
+namespace is reserved and virtual: it takes precedence over any local
+`stdlib.ak` or `stdlib/*` files and never falls back to path-based loading.
+Local modules such as `examples/modules/xisaab.ak` remain unaffected because
+their names do not start with `stdlib.`.
+
+```akuupy
+# Explicit alias form (recommended)
+soo_geli stdlib.xisaab as xisaab
+soo_geli stdlib.waqti as waqti
+soo_geli stdlib.json as json
+
+# Dotted form also works
+soo_geli stdlib.xisaab
+daabac(stdlib.xisaab.sqrt(16))   # 4.0
+```
+
+### Import and namespace rules
+
+- Approved leaves: `stdlib.xisaab`, `stdlib.waqti`, `stdlib.json`. Aliases
+  (`soo_geli stdlib.json as j`) and dotted access
+  (`stdlib.json.parse(...)`) work through the existing import syntax.
+- `soo_geli stdlib` alone, `stdlib.fayl` (and any submodule),
+  `stdlib.http` (and any submodule), and every unknown `stdlib.*` name raise
+  **catchable `ModuleNotFoundError`** when executed. They are never
+  `SecurityError` and never fall back to local files. Static `check` still
+  accepts valid dotted import syntax without resolving or loading imports.
+- Module namespaces are read-only `AkuuModule` objects exposing only
+  `BuiltinFunction` wrappers and plain scalar constants (`PI`, `E`, `TAU`).
+  No host module, function, class, module instance, `datetime`, `json` module,
+  file handle, or socket is reachable. Missing attributes and host-only names
+  raise the interpreter's existing `AttributeError` or static private-name
+  `SecurityError`.
+- Attribute assignment/deletion on any stdlib module (for example
+  `json.parse = ...` or `del json.parse`) raises the existing **uncatchable**
+  `UnsupportedFeatureError` (`AKU0003`, `attribute assignment/deletion`),
+  exactly like local modules. It is not reclassified as `SecurityError` or
+  `ModuleNotFoundError`.
+- Importing a standard library leaf opens no path and grants no ambient
+  capability. The default interpreter and CLI expose no stdlib filesystem or
+  network operation.
+- Per-run stdlib namespaces are fresh, but `Interpreter.stdlib_policy` is
+  read-only and preserved across `execute`/`run` calls. `Interpreter.reset`
+  semantics remain per-run cache/state resets.
+
+### Python embedding API: `JsonPolicy` and `StdlibPolicy`
+
+`akuupy` exports two frozen host-side dataclasses (they are never visible to
+`.ak` programs):
+
+```python
+from datetime import datetime, timezone
+from akuupy import Interpreter, JsonPolicy, StdlibPolicy
+
+policy = StdlibPolicy(
+    json=JsonPolicy(
+        max_chars=1_000_000,
+        max_depth=64,
+        max_nodes=100_000,
+        max_string_length=1_000_000,
+        max_integer_digits=4_300,
+    ),
+    clock=lambda: datetime(2026, 12, 27, 12, 0, tzinfo=timezone.utc),
+)
+interpreter = Interpreter(stdlib_policy=policy)
+```
+
+`JsonPolicy` fields:
+
+| Field | Default | Validation | Effect |
+| --- | --- | --- | --- |
+| `max_chars` | `1_000_000` | Exact positive `int` (not `bool`) | Raw JSON input length checked **before scanning**; also caps stringify output together with `limits.max_sequence_length`. Counts Unicode code points (`len(str)`), not UTF-8 bytes. Revision 4 Option A adds no separate hard ceiling; values are trusted embedder configuration. |
+| `max_depth` | `64` | Exact `int` in `1..128` | Container nesting only. Root scalar depth `0`; root array/object depth `1`; each nested container increments by one. |
+| `max_nodes` | `100_000` | Exact positive `int` | Every JSON value (root scalar/container, each array element, each object member value) counts as one node; every object key counts as one additional node. |
+| `max_string_length` | `1_000_000` | Exact positive `int` | Decoded string/key code-point limit. Effective bound is `min(max_string_length, limits.max_sequence_length)` for both parse and stringify. |
+| `max_integer_digits` | `4_300` | Exact `int` in `1..4300` | Decimal digits excluding sign for JSON integers, parse and stringify. Independent of host `sys.int_max_str_digits`. |
+
+`StdlibPolicy` fields:
+
+| Field | Default | Validation |
+| --- | --- | --- |
+| `json` | `JsonPolicy()` | Must be a `JsonPolicy` instance; otherwise host-side `TypeError`. |
+| `clock` | `None` | `None` or a callable returning a timezone-aware `datetime`; non-callable fails construction with host-side `TypeError`. Used by `stdlib.waqti.now`/`now_utc`; `None` uses the system UTC clock. |
+
+- Both dataclasses are frozen (`frozen=True`); all `JsonPolicy` limit errors are
+  host-side Python `ValueError` at construction, and non-callable `clock` or
+  wrong `json` type is host-side `TypeError`. They are embedder configuration
+  errors, not `.ak` runtime exceptions.
+- `StdlibPolicy()` configures only in-memory bounds and no clock override.
+  There is **no** `FilePolicy`, file-root configuration, or filesystem/network
+  capability to grant.
+- `Interpreter(..., stdlib_policy=...)`, `run(..., stdlib_policy=...)`, and
+  `run_file(..., stdlib_policy=...)` accept the optional keyword; existing
+  calls remain compatible. Passing a non-`StdlibPolicy` value raises host
+  `TypeError`.
+
+### `stdlib.xisaab` — math
+
+| Export | Kind / result | Behavior |
+| --- | --- | --- |
+| `PI`, `E`, `TAU` | Read-only `float` constants | Host `math.pi`, `math.e`, `math.tau`. |
+| `sqrt(x)` | `float` | Dual-purpose math: `x` (xisaab: xidid labajibbaaran). Converts to binary64. Finite `x < 0` or `-inf` -> `ValueError`; `+inf` -> `+inf`; `nan` -> `nan`; negative zero preserves signed zero. |
+| `floor(x)`, `ceil(x)` | `int` | For exact `int` input (no float conversion), return the same integer after `max_integer_bits` validation. For finite `float`, host floor/ceil; `nan` -> `ValueError`; `±inf` -> `OverflowError`. Result is always checked against `limits.max_integer_bits` (`ExecutionLimitError` if over). |
+| `log(x)`, `log10(x)`, `log2(x)` | `float` | Converts to binary64. `x <= 0` (including `-0.0`) or `-inf` -> `ValueError`; finite positive -> finite; `+inf` -> `+inf`; `nan` -> `nan`. |
+| `exp(x)` | `float` | Positive finite overflow (host overflow) -> `OverflowError`; `+inf` -> `+inf`; `-inf` -> `0.0`; `nan` -> `nan`; finite negative underflow to `0.0` is allowed. |
+| `sin(x)`, `cos(x)`, `tan(x)` | `float` | `±inf` -> `ValueError`; `nan` -> `nan`; finite inputs return finite floats. |
+| `asin(x)`, `acos(x)` | `float` | Finite `x` outside `[-1, 1]` or `±inf` -> `ValueError`; `nan` -> `nan`; valid finite input -> finite. |
+| `atan(x)` | `float` | `±inf` -> `±pi/2`; `nan` -> `nan`; finite -> finite. |
+| `atan2(y, x)` | `float` | Converts both operands; `nan` in either -> `nan`; infinities and signed zeros follow host IEEE `math.atan2` (for example `atan2(0.0, -0.0) == pi`). No domain exception for finite floats. |
+| `degrees(x)`, `radians(x)` | `float` | `nan` -> `nan`; `±inf` -> `±inf`; finite conversion, except a finite input that overflows to non-finite in `degrees` raises `OverflowError` rather than returning silent `inf`. |
+| `isfinite(x)`, `isnan(x)`, `isinf(x)` | `bool` | Exact `int` classified directly without float conversion (any `int` is finite: `True`, `False`, `False`); `float` classified per IEEE. |
+
+Shared math rules:
+
+- Accepted types are **exact `int` and exact `float`**; `bool` is explicitly
+  rejected even though Python treats it as an `int` subclass. Every other
+  type and wrong arity/keywords raise catchable `TypeError`.
+- Except `floor`/`ceil` (which preserve `int` directly) and the three
+  predicates (which classify `int` directly), every numeric argument is
+  converted to binary64 `float` before the host call. If that conversion
+  overflows (a huge but allowed `int`) -> catchable `OverflowError`. This is
+  uniform even for functions such as `log` whose host implementation can
+  handle big integers differently.
+- Domain violations -> catchable `ValueError`; host/float-conversion overflow,
+  `exp` overflow, `floor`/`ceil` of infinity, and non-finite results caused by
+  finite inputs (except documented NaN propagation) -> catchable
+  `OverflowError`. NaN propagates only where the table says so.
+- Only `floor`/`ceil` return integers, and both enforce
+  `limits.max_integer_bits` via the existing integer-size check -> uncatchable
+  `ExecutionLimitError` if exceeded.
+- Error messages are adapter-constructed and name the operation/reason; raw
+  host exception text is not exposed. No `xisaab` function raises
+  `SecurityError`.
+- Powers remain the existing `**` operator with its limits; `abs`, `round`,
+  `min`, `max`, `sum`, `int`, and `float` remain the existing builtins. No
+  `pow`, random, statistics, complex, decimal, or vector APIs exist.
+
+```akuupy
+soo_geli stdlib.xisaab as xisaab
+
+daabac(xisaab.sqrt(16))                 # 4.0
+daabac(xisaab.floor(3.7))               # 3
+daabac(xisaab.log10(1000))              # 3.0
+daabac(xisaab.sin(xisaab.PI / 2))       # 1.0
+daabac(xisaab.degrees(xisaab.PI))       # 180.0
+```
+
+### `stdlib.waqti` — ISO-8601 date and time
+
+All date/time values crossing the language boundary are **ISO-8601 strings**
+at second precision; no host `datetime`, `timedelta`, or timezone object is
+returned.
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `now()` | `waqti.now()` -> `str` | Reads the configured clock **once**, converts that same instant to the **host local timezone** via `astimezone()`, truncates microseconds (no rounding), and returns ISO-8601 with numeric offset and second precision. |
+| `now_utc()` | `waqti.now_utc()` -> `str` | Reads the configured clock once, converts that same instant to UTC, truncates microseconds, and returns ISO-8601 ending in `+00:00`. |
+| `format(value, pattern)` | `waqti.format(value, pattern)` -> `str` | Parses `value`, keeps its stated offset (date-only/naive normalized to UTC), and formats fields without host-timezone conversion. |
+| `add(value, *, days=0, hours=0, minutes=0, seconds=0)` | `waqti.add(...)` -> `str` | Adds signed exact integer durations. Each duration must be an exact `int` (bool rejected); wrong type or unknown keyword is `TypeError`. Date-only/naive inputs normalize to UTC; aware inputs preserve their stated offset; result is full ISO second precision. |
+| `diff(a, b)` | `waqti.diff(a, b)` -> `int` | Parses both inputs (date-only/naive = UTC) and returns exact whole seconds **`b - a`**: positive when `b` is later, zero for the same instant even with different offsets. |
+
+Accepted ISO-8601 input grammar (strict):
+
+- `YYYY-MM-DD` — valid calendar date with year `0001..9999`; interpreted as
+  **midnight UTC** (`YYYY-MM-DDT00:00:00+00:00`) in `format`, `add`, and `diff`.
+- `YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS`, optionally followed by `Z` or
+  `±HH:MM`. Omitted seconds are `00`. A date-time **without** a suffix is naive
+  and is interpreted as UTC (`+00:00`), never host local time. `Z` is UTC; a
+  zero offset (including `-00:00`) is normalized to `+00:00`; `Z` is never
+  emitted.
+- Hours `00..23`, minutes `00..59`, seconds `00..59`; offsets `00..23` hours
+  and `00..59` minutes (`-23:59..+23:59`); Gregorian leap-year rules apply.
+- Leading/trailing whitespace, fractional seconds, leap second `60`, localized
+  names, arbitrary separators, and out-of-range dates/times/offsets are
+  rejected with catchable `ValueError`. Input longer than **64** Unicode code
+  points raises uncatchable `ExecutionLimitError` before parsing.
+
+Clock and host-timezone semantics:
+
+- `now()` and `now_utc()` each invoke the configured `clock` callback **once**
+  per call. The callback must return a `datetime` with a non-`None` timezone
+  (`utcoffset()` not `None`), in any fixed or host-provided offset.
+- A non-`datetime` clock result -> catchable `TypeError`; a naive result ->
+  catchable `ValueError`; an unexpected exception raised by the clock callback
+  itself -> catchable `RuntimeError` with a constructed sanitized message (no
+  raw host exception text). These are host-callback contract violations, not
+  normal `.ak` input errors.
+- `now()` ignores the offset supplied by the clock for output and converts the
+  same instant to host local time via `astimezone()` at call time. `now_utc()`
+  converts that same instant to UTC. Both denote the same instant.
+- Separate calls are independent clock reads and may differ if the clock
+  advances. AkuuPy caches no local timezone or offset: if host timezone/DST
+  settings change between calls, later `now()` calls use the new local rules
+  while `now_utc()` stays UTC. No monotonicity or change notification is
+  promised. With no injected clock, the system clock is read as an aware UTC
+  instant and the same conversions apply.
+- `now()`/`now_utc()` are the only functions that read a clock or use host
+  local time; all parsing, `format`, `add`, and `diff` are deterministic
+  functions of their string arguments.
+
+`format` pattern grammar and tokens:
+
+| Token | Meaning |
+| --- | --- |
+| `YYYY` | 4-digit year (`0001..9999`) |
+| `MM` | 2-digit month (`01..12`) |
+| `DD` | 2-digit day (`01..31`) |
+| `HH` | 2-digit 24-hour (`00..23`) |
+| `mm` | 2-digit minute (`00..59`) |
+| `SS` | 2-digit second (`00..59`) |
+| `OFFSET` | `+HH:MM` or `-HH:MM` (`+00:00` for UTC) |
+
+- The pattern is scanned left to right by Unicode code point. At each position,
+  an exact case-sensitive token match (longest match, `OFFSET` first) emits the
+  corresponding value; otherwise the code point is emitted literally. `MM`
+  (month) and `mm` (minute) are distinct. Text that does not exactly spell a
+  token (for example `yy`, `YY`, `SSS`) is literal; no locale names or host
+  `strftime` are used.
+- `\` escapes the **next** code point: that code point is emitted literally
+  and can never start a token. Examples: `\YYYY` emits literal `YYYY`; `X\MM`
+  emits literal `XMM`; `\\` emits one backslash; `\a` emits `a`; `\\YYYY`
+  emits a literal backslash followed by the year token. A trailing single
+  unescaped `\` raises catchable `ValueError`. An empty pattern returns `""`.
+- Pattern must be exact `str` (`TypeError` otherwise). Pattern longer than
+  **256** Unicode code points raises uncatchable `ExecutionLimitError`; the
+  produced string must also fit `limits.max_sequence_length`
+  (`ExecutionLimitError` otherwise).
+
+Duration and range rules:
+
+- `add` accepts any exact integer durations (booleans rejected); huge values
+  that cannot be represented, or results falling outside years `0001..9999`
+  in the stated offset, raise catchable `OverflowError`.
+- `diff` returns exact seconds on the UTC timeline; inputs differing only by
+  offset for the same instant return `0`.
+- No months/years arithmetic, DST/timezone-database adjustment, fractional
+  seconds, parsing of arbitrary formats, `sleep`, timers, deadlines, monotonic
+  clock, or duration objects exists in 0.5.0. `add` preserves the input's
+  fixed numeric offset; date-only/naive inputs normalize to UTC.
+
+```akuupy
+soo_geli stdlib.waqti as waqti
+
+hadda = waqti.now()
+daabac("Hadda:", waqti.format(hadda, "YYYY-MM-DD HH:mm:SS OFFSET"))
+daabac("UTC:", waqti.now_utc())
+
+berri = waqti.add(hadda, days=1)
+daabac("Berri:", berri)
+daabac("Ilbiriqsi:", waqti.diff(hadda, berri))
+```
+
+### `stdlib.json` — strict pure in-memory JSON
+
+`stdlib.json` exposes **only** `parse` and `stringify`:
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `parse` | `json.parse(text)` -> `None`/`bool`/`int`/`float`/`str`/`list`/`dict` | Strictly parses exact `str` JSON text into AkuuPy values. Dict keys are `str`; arrays become `list`; objects become `dict`; insertion order is preserved. |
+| `stringify` | `json.stringify(value, *, indent=None)` -> `str` | Serializes a JSON-compatible AkuuPy value to text (`ensure_ascii=False`, `allow_nan=False`, no key sorting, insertion order preserved). |
+
+**No filesystem helpers exist.** `json.read`, `json.write`, `load`, `loads`,
+`dump`, `dumps`, `open`, and every other filesystem-dependent JSON operation
+are **not exported, not registered, and not implemented** in partial form.
+The module opens no paths and exposes no file handles. Accessing `json.read`
+or `json.write` raises the interpreter's existing missing-attribute
+`AttributeError`.
+
+#### `json.parse` rules and enforcement stages
+
+1. **Exact `str` and input cap.** `text` must be exact `str` (`TypeError`
+   otherwise). `len(text) > policy.max_chars` raises uncatchable
+   `ExecutionLimitError` **before scanning or parsing**. Empty/whitespace-only
+   text raises catchable `ValueError` from strict JSON syntax.
+2. **Authoritative iterative structural pre-scan (before `json.loads`).** One
+   iterative left-to-right scan with an explicit context stack bounded by
+   `max_depth` (never Python recursion) validates strict JSON grammar:
+   whitespace, string/escape grammar, number grammar, `true`/`false`/`null`,
+   object/array punctuation, and complete input consumption (no trailing data).
+   While scanning, it enforces:
+   - container depth `<= max_depth`;
+   - value nodes + object keys `<= max_nodes`;
+   - array element and object member counts `<= limits.max_sequence_length`;
+   - decoded Unicode code-point length of every string value and object key
+     `<= min(max_string_length, limits.max_sequence_length)`;
+   - integer-token decimal digits excluding sign `<= max_integer_digits`.
+   The scanner materializes no parsed containers and no decoded token strings;
+   it only advances bounded counters and aborts immediately at the first
+   violation: limit violations raise uncatchable `ExecutionLimitError` before
+   `json.loads`; malformed syntax within limits raises catchable `ValueError`.
+   `NaN`, `Infinity`, `-Infinity`, comments, single quotes, unquoted keys,
+   trailing commas, missing separators, invalid escapes, unescaped control
+   characters, and leading-zero numbers are rejected as invalid JSON.
+3. **String/key length accounting.** Counts Unicode code points matching
+   Python 3 `json` on supported runtimes: literal code points count 1
+   (including raw lone surrogate code points); simple escapes (`\"`, `\\`,
+   `\/`, `\b`, `\f`, `\n`, `\r`, `\t`) count 1; a `\uXXXX` escape counts 1,
+   except a high surrogate (`D800..DBFF`) immediately followed by a
+   `\uXXXX` low surrogate (`DC00..DFFF`) counts 1 combined supplementary code
+   point; a lone surrogate counts 1. Escaped quotes/backslashes never confuse
+   structural counting. Object keys are measured by decoded length.
+4. **Bounded host parse within pre-validated caps.** Only syntactically valid
+   input within all pre-scan caps reaches `json.loads`, with internal-only
+   callbacks (`object_pairs_hook`, `parse_constant`, `parse_int`,
+   `parse_float`); no user callbacks, no custom decoder hooks, no arbitrary
+   object traversal. Duplicate keys (including escaped-equivalent keys such as
+   `"a"` and `"\u0061"`) raise catchable `ValueError` in `object_pairs_hook`;
+   keys are inserted in source order. Float conversion is binary64; a
+   non-finite result (`1e400`, `-1e400`) raises `ValueError`; underflow to
+   finite `0.0`/`-0.0` is allowed, `-0.0` sign preserved, and `1e3` is a float
+   `1000.0`. No silent overflow to `inf`/`nan`.
+5. **Integer parsing.** The pre-scan rejects an integer token over
+   `max_integer_digits` before `json.loads`; `parse_int` defensively repeats
+   the digit check and converts in chunks independent of
+   `sys.int_max_str_digits`. The resulting `int` must also satisfy
+   `limits.max_integer_bits`, else uncatchable `ExecutionLimitError`. Because
+   conversion is bounded by the digit/input caps, the bit check is an
+   acceptance check after bounded conversion, **not** a pre-conversion
+   allocation guarantee. Integer tokens receive no float conversion and
+   round-trip exactly within the caps.
+6. **Post-parse iterative validation — defense-in-depth only.** An explicit
+   stack re-validates depth, value/key node counts, string/key lengths, and
+   container lengths, mapping any discrepancy to uncatchable
+   `ExecutionLimitError`. This step is an invariant check only: it does
+   **not** prevent allocations already performed by `json.loads`, and neither
+   this documentation nor the tests claim such prevention. Any host
+   `RecursionError` is a mapped `ExecutionLimitError` backstop, never the
+   primary depth control.
+7. Returned values are only `None`, `bool`, `int`, finite `float`, `str`,
+   `list`, and `dict` with `str` keys; no host object, tuple, set, custom
+   instance, or exception is returned or retained by the module.
+
+#### `json.stringify` rules and bounded incremental emission
+
+1. **Exact supported types.** Allowed runtime types are exactly `None`,
+   `bool`, `int`, finite `float`, `str`, `list`, `tuple` (serialized as a JSON
+   array), and `dict` with exact `str` keys. `bool` is handled before `int`
+   and emitted as `true`/`false`. `set`, bytes/bytearray, instances, classes,
+   modules, functions, exceptions, non-`str` dict keys, and unknown host
+   values raise catchable `TypeError`. No `default=` hook, attribute traversal,
+   or custom encoder callback exists.
+2. **`indent` contract.** `indent` must be `None` or an exact `int` that is
+   not `bool`, in `0..16`. `bool`, `str`, `float`, or other types raise
+   catchable `TypeError`; negative or `> 16` raise catchable `ValueError`;
+   wrong arity/keywords raise `TypeError`. Output matches
+   `json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=False,
+   indent=indent)` for supported values: insertion order preserved, non-ASCII
+   characters kept (no forced `\u` escaping), control characters escaped as
+   required by JSON. Lone surrogates are emitted unchanged as one code point
+   in pure `str` output (no UTF-8 encoding, no `UnicodeError`).
+3. **Type/finite/digit checks.** Non-finite floats (`nan`, `±inf`) raise
+   catchable `ValueError`. Integers must satisfy both
+   `bit_length() <= limits.max_integer_bits` and a decimal digit count
+   `<= max_integer_digits` (sign excluded), else uncatchable
+   `ExecutionLimitError`; formatting uses internal fixed-size decimal chunks
+   independent of `sys.int_max_str_digits`.
+4. **Pre-emission iterative validation.** An explicit stack traverses the
+   value with an active-path container-identity set **before any output**.
+   A container found on the current active path raises catchable `ValueError`
+   (cycle); reused non-cyclic references (the same object in two sibling
+   positions) are allowed and serialized each time. Depth over `max_depth`,
+   node count over `max_nodes`, any string/key/container over its effective
+   bound, or integer digit/bit excess raises uncatchable
+   `ExecutionLimitError`. Because validation completes first, cycle and
+   structural/value limit errors precede any output-cap error and no partial
+   value is serialized when they occur.
+5. **Bounded incremental escaping/emission.** Emission iterates with an
+   explicit stack into an internal sink, tracking emitted Unicode code points.
+   The budget is **`min(max_chars, limits.max_sequence_length)`** code points.
+   Before appending **any** piece, the emitter computes the piece's emitted
+   code-point length; if `emitted + piece_length > budget`, it immediately
+   raises uncatchable `ExecutionLimitError`, aborts emission, and discards the
+   partial internal buffer. It never appends a piece crossing the cap and
+   never returns a partial string. Pieces are bounded:
+   - **Strings and keys:** escaped incrementally one input code point at a
+     time. Each code point yields 1 code point for ordinary/non-ASCII/lone
+     surrogate text; 2 ASCII characters for `\"`, `\\`, `\b`, `\f`, `\n`,
+     `\r`, `\t`; or 6 ASCII characters (`\u00XX`) for remaining control
+     characters `U+0000..U+001F`. The budget is checked and the piece appended
+     immediately; `json.dumps` is never called on a user string or key and no
+     escaped fragment is accumulated before checking the cap.
+   - **Structural text, literals, and indentation:** `{`, `}`, `[`, `]`, `,`,
+     `:`, newlines, indent spaces, and `true`/`false`/`null` are emitted in
+     bounded pieces. `indent <= 16` and depth `<= 128` bound a line's
+     indentation to at most 2,048 spaces; indentation is emitted in chunks
+     with the budget checked for each append.
+   - **Numbers:** validated integers are formatted in fixed-size decimal
+     chunks directly into the sink with the remaining budget checked before
+     each chunk; no complete full-length decimal digit string is assembled
+     before the cap check. Binary64 float text is constant-bounded (already
+     checked finite); it is computed, the budget checked, then appended.
+   - Pure `json.stringify` returns the completed `str` only after successful
+     emission; its length is guaranteed `<=` the budget, and any cap violation
+     returns no string.
+6. Serialization is pure `str` operation: it never exposes Python `json`
+   functions/module/classes, never UTF-8 encodes, never opens files, and never
+   accesses the host filesystem. `json.dumps` is never called on a complete
+   value or user string/key, and no unbounded intermediate is built.
+
+#### JSON limits, node counting, and examples
+
+| Bound | Source | Counts / effective limit |
+| --- | --- | --- |
+| Input chars | `JsonPolicy.max_chars` | `len(text)` Unicode code points, checked before scanning. |
+| Depth | `JsonPolicy.max_depth` | Container nesting only; root scalar `0`, root container `1`. Valid policy range `1..128`. |
+| Nodes | `JsonPolicy.max_nodes` | Every value plus every object key. Examples: `null` = 1 node; `[1, 2]` = 3; `[null, true]` = 3; `{"a": 1}` = 3; `[[]]` = 2; `{"a": [1, 2]}` = 5; `{"a": 0, "b": 0, "c": 0, "d": 0}` = 9. Empty `[]`/`{}` = 1 node (the container). |
+| String/key length | `min(JsonPolicy.max_string_length, limits.max_sequence_length)` | Decoded code points, for parse and stringify values and object keys. |
+| Container length | `limits.max_sequence_length` | Entries per `list`/`tuple`/`dict` (array elements or object members). |
+| Integer digits | `JsonPolicy.max_integer_digits` | Decimal digits excluding sign (1..4,300 policy range), parse and stringify. |
+| Integer bits | `limits.max_integer_bits` | `int.bit_length()` for parsed and stringified integers. |
+| Output chars | `min(JsonPolicy.max_chars, limits.max_sequence_length)` | Emitted Unicode code points during incremental stringify. |
+
+```akuupy
+soo_geli stdlib.json as json
+
+xog = json.parse('{"magac": "Aamu", "xisaab": [1, 2, 3]}')
+daabac(xog["magac"], xog["xisaab"][0])     # Aamu 1
+
+qoraal = json.stringify(xog, indent=2)
+daabac(qoraal)
+```
+
+Result types and round-trip notes:
+
+- `parse` returns only `None`, `bool`, `int`, finite `float`, `str`, `list`,
+  and `dict` with `str` keys. `stringify` accepts `tuple`, which serializes as
+  a JSON array and parses back as a `list`, so compare tuple round-trips
+  against the expected list conversion.
+- `parse(stringify(value)) == value` holds for JSON-native supported values
+  (`None`, `bool`, `int`, finite `float`, `str`, `list`, `dict` with exact
+  `str` keys) subject to normal binary64/JSON representation nuances such as
+  `-0.0` preservation and exponent formatting. Dict insertion order is
+  preserved; no key sorting occurs.
+- `indent=None` outputs compact JSON with `", "` / `": "` separators per
+  Python's canonical `json.dumps(..., ensure_ascii=False, allow_nan=False,
+  indent=None)` behavior; `indent=0`, `2`, `4`, and `16` match the same
+  canonical formatting oracle used by the tests.
+
+### Standard-library error contract
+
+This table is the complete error mapping for the three approved modules.
+Policy construction errors happen on the host as Python `ValueError`/`TypeError`
+and are not `.ak` runtime exceptions.
+
+| Condition | Language-visible result | Catchable by `.ak`? |
+| --- | --- | --- |
+| `soo_geli stdlib`, unknown `stdlib.*`, or deferred `stdlib.fayl`/`stdlib.http` (including any submodule spelling) | `ModuleNotFoundError` (`AKU0100`, type `ModuleNotFoundError`) | Yes |
+| Attribute assignment/deletion on a stdlib (or local) module namespace | `UnsupportedFeatureError` (`AKU0003`, `attribute assignment/deletion`) | No (existing boundary) |
+| Resource limit exceeded: time input over 64 code points, pattern over 256 code points, formatted time result over `max_sequence_length`; JSON input chars, parse pre-scan limits (depth, value/key nodes, decoded string/key length, container length, integer digits), stringify output chars during incremental emission, integer bits after bounded conversion, or host JSON recursion backstop | `ExecutionLimitError` (`AKU0005`) | No (boundary) |
+| Wrong argument type/arity/keyword; non-`str` text/value where `str` is required; unsupported JSON input type or non-`str` dict key; `indent` of wrong type; `bool` math/date numeric arguments | `TypeError` (`AKU0100`, type `TypeError`) | Yes |
+| Malformed JSON, trailing data, duplicate key, non-finite JSON constant/float, JSON cycle, invalid ISO date/time, invalid pattern escape/trailing backslash, out-of-range `indent`, or math domain error | `ValueError` (`AKU0100`, type `ValueError`) | Yes |
+| Numeric overflow: unrepresentable int-to-float conversion/result, `exp` overflow, date arithmetic outside years `0001..9999`, `floor`/`ceil` of infinity | `OverflowError` (`AKU0100`, type `OverflowError`) | Yes |
+| Non-`datetime` result from the trusted configured clock | `TypeError` | Yes |
+| Timezone-naive `datetime` result from the trusted configured clock | `ValueError` | Yes |
+| Unexpected exception raised by the trusted clock callback itself | `RuntimeError` (`AKU0100`, sanitized constructed message) | Yes |
+
+- Standard-library import errors never use `SecurityError` for a stdlib name.
+  Only the pre-existing local `.ak` module-root escape uses `SecurityError`
+  (unchanged from 0.3.0/0.4.0). No approved stdlib function raises
+  `SecurityError`.
+- Malformed data, domain/format/indent errors, wrong types/arity, overflow,
+  and clock contract errors use adapter-constructed sanitized messages naming
+  the operation/reason. No raw host exception text, content dump, or host
+  traceback is exposed. Boundary `ExecutionLimitError` and
+  `UnsupportedFeatureError` remain uncatchable even inside `try`/`except`.
+- No new exception classes or diagnostic codes were added. Runtime stdlib
+  errors use the existing `AKU0100` code with `python_type`; boundary errors
+  keep `AKU0005`/`AKU0003`; `check --json` diagnostics and trace events keep
+  their existing shapes.
+
+### Deferred standard-library functionality
+
+The following are **explicitly outside 0.5.0** and are not available in any
+partial or experimental form. `soo_geli stdlib.fayl` and `soo_geli stdlib.http`
+(and aliases/submodule spellings) raise catchable `ModuleNotFoundError`, never
+`SecurityError` and never a local fallback.
+
+- **Filesystem (`stdlib.fayl`, JSON file helpers):** no `akuupy/_stdlib/fayl.py`,
+  `_paths.py`, `_io.py`, `FilePolicy`, `json.read`, `json.write`, or
+  filesystem-dependent JSON operation; no `--file-root` or `--allow-file` CLI
+  flag; no filesystem capability or filesystem sandbox claim. Also deferred:
+  read/write/append/exists/mkdir/listdir, delete/rename/move/copy, glob/walk,
+  binary/bytes values, persistent handles/streaming, symlink/junction
+  operations, chmod/chown/stat, temporary files, atomic writes/locks, and
+  native race-resistant confinement (future filesystem support requires a
+  separate approved design and security review).
+- **Networking (`stdlib.http`):** no HTTP/TLS/DNS/socket API, network
+  functions, network CLI flags, network builtins, or network examples;
+  default stdlib/CLI performs no network I/O. Future networking requires a
+  separate approved plan and threat model.
+- **Time:** fractional seconds, calendar month/year arithmetic, named timezone
+  database zones, locale-dependent names, arbitrary parsing formats,
+  `sleep`/timers/deadlines, monotonic clock, duration objects.
+- **Math:** random/statistics, decimal/fractions, complex numbers,
+  arbitrary-precision math, factorial/combinatorics/gamma, vector/matrix math,
+  units. Powers stay on `**`; `abs`/`round` stay existing builtins.
+- **JSON:** file helpers and every filesystem-dependent operation,
+  streaming/JSON Lines, custom encoders/decoders or object hooks, sort keys /
+  custom `ensure_ascii` options, duplicate-key preservation, comments/trailing
+  commas, YAML/TOML/CSV, binary data, JSON Patch/Path. Non-finite numbers,
+  cycles, and integer digit caps above 4300 are unsupported.
+- **General:** process/environment access, host Python modules, dynamic
+  imports, reflection, `with`/context managers, async/await, new
+  keywords/builtins/method allowlist entries/exception classes, per-module
+  isolated capability domains, PyPI packaging/console entry points, and
+  third-party dependencies.
+
 ---
 
 ## Command-line interface
@@ -1330,7 +1995,17 @@ python main.py <command> [options]        # or: python -m akuupy <command> [opti
 | `check FILE [FILE ...] [--json]` | Translate, parse, validate, and analyze one or more files without executing them or loading imports. Prints `Waa sax: FILE` for each passing file, or one JSON diagnostic document with `--json`. |
 | `keywords` | Print all 21 keywords with their Python equivalents, categories, and Somali descriptions. |
 
-Global options: `--version` prints `akuupy 0.4.0`; `-h`/`--help` prints usage.
+Global options: `--version` prints `akuupy 0.5.0`; `-h`/`--help` prints usage.
+
+AkuuPy 0.5.0 adds **no CLI options**. There are no `--file-root`,
+`--allow-file`, `--allow-network`, JSON-policy, or clock flags. `run` uses
+only the existing options and can execute programs importing the three
+stdlib leaves; `check` and `translate` remain static-only (stdlib imports and
+unknown/deferred stdlib names pass the same static dotted-import check
+without loading imports); `check --json` keeps its exact schema; and
+`run --trace` preserves program stdout and trace format. The CLI exposes no
+stdlib filesystem or network capability and makes no filesystem sandbox
+claim.
 
 `run` options:
 
@@ -1373,7 +2048,7 @@ Exit codes:
 
 ```console
 $ python main.py --version
-akuupy 0.4.0
+akuupy 0.5.0
 
 $ python main.py run examples/classes.ak
 Amina: $100
@@ -1407,6 +2082,16 @@ Wareeg r=2: 12.56636
 $ python main.py check examples/hello.ak examples/modules/main.ak
 Waa sax: examples/hello.ak
 Waa sax: examples/modules/main.ak
+
+$ python main.py run examples/stdlib/math.ak
+PI: 3.141592653589793
+E: 2.718281828459045
+TAU: 6.283185307179586
+# ... remaining deterministic math output ...
+
+$ python main.py run examples/stdlib/json.ak
+magac: Aamu
+# ... deterministic JSON parse/stringify output ...
 ```
 
 Notes:
@@ -1552,9 +2237,12 @@ read the hook, the interpreter frames, or any new builtin.
 
 ## Bundled examples
 
-All 14 `.ak` files pass `python main.py check`; the 13 standalone runnable
-programs (everything except the helper module `examples/modules/xisaab.ak`)
-run with exit code 0 through the real CLI.
+All **17** `.ak` files pass `python main.py check`; the **16** standalone
+runnable programs (everything except the helper module
+`examples/modules/xisaab.ak`) run with exit code 0 through both
+`python main.py run` and `python -m akuupy run`. `examples/hello.ak` reads one
+line from stdin; `examples/modules/main.ak` exercises local `.ak` imports
+(`xisaab.ak`) unchanged.
 
 | File | Shows | Run |
 | --- | --- | --- |
@@ -1572,6 +2260,9 @@ run with exit code 0 through the real CLI.
 | `examples/custom_errors.ak` | Custom exception hierarchy, custom `__init__`, `super().__init__`, custom attributes | `python main.py run examples/custom_errors.ak` |
 | `examples/modules/main.ak` | Importing a local `.ak` module, constants, functions, dotted lookup | `python main.py run examples/modules/main.ak` |
 | `examples/modules/xisaab.ak` | Helper module (`PI`, arithmetic and circle functions); checked directly, imported by `main.ak` | `python main.py check examples/modules/xisaab.ak` |
+| `examples/stdlib/math.ak` | `stdlib.xisaab` constants, roots, rounding, logs, trig, conversion, predicates (new in 0.5.0, pure computation) | `python main.py run examples/stdlib/math.ak` |
+| `examples/stdlib/time.ak` | `stdlib.waqti` deterministic `format`, backslash escapes, offset-preserving `add`, and `diff` (no wall-clock output) | `python main.py run examples/stdlib/time.ak` |
+| `examples/stdlib/json.ak` | `stdlib.json` pure in-memory `parse`/`stringify`, `indent=2`, tuple/list round-trip, no files | `python main.py run examples/stdlib/json.ak` |
 
 Expected output of `examples/conditions.ak`:
 
@@ -1716,6 +2407,64 @@ Join: AkuuPy | waa | luuqad | cusub
 Split comma: ['a', 'b', 'c']
 Nadiif: Hodan Ali
 Index 'w': 7
+```
+
+`examples/stdlib/math.ak`:
+
+```
+PI: 3.141592653589793
+E: 2.718281828459045
+TAU: 6.283185307179586
+sqrt(16): 4.0
+sqrt(2) ~: 1.4142
+floor(3.7): 3
+ceil(3.2): 4
+log10(1000): 3.0
+log2(8): 3.0
+exp(0): 1.0
+sin(0): 0.0
+cos(0): 1.0
+atan2(1, 1) ~: 0.7854
+degrees(PI): 180.0
+radians(180): 3.141592653589793
+isfinite(1.5): True
+isnan(nan): True
+isinf(inf): True
+```
+
+`examples/stdlib/time.ak`:
+
+```
+2026-12-27
+2026-12-27 09:05:07 +03:00
+YYYY \ 12
+add days: 2026-12-28T00:00:00+00:00
+add offset: 2026-12-27T03:32:03+02:00
+add negative: 2026-12-26T01:02:04+00:00
+diff days: 86400
+diff seconds: 1
+```
+
+`examples/stdlib/json.ak`:
+
+```
+magac: Aamu
+fasallo: [1, 2.5, True, None]
+len: 4
+stringify: {"magac": "Aamu", "fasallo": [1, 2.5, true, null], "ok": false}
+indent=2:
+{
+  "magac": "Aamu",
+  "fasallo": [
+    1,
+    2.5,
+    true,
+    null
+  ],
+  "ok": false
+}
+liiska: [1, 2, 3, 4]
+round-trip: True
 ```
 
 `examples/functions.ak`:
@@ -1871,9 +2620,12 @@ same fields through `Diagnostic.to_dict()`.
 
 ## Architecture
 
-AkuuPy keeps the 0.2.0/0.3.0 pipeline and adds developer-tool projections
-around it for 0.4.0 (error metadata/hints, `Diagnostic` JSON views, and opt-in
-`TraceEvent` hooks) without changing the language execution path:
+AkuuPy keeps the 0.2.0/0.3.0 pipeline, the 0.4.0 developer-tool projections
+(error metadata/hints, `Diagnostic` JSON views, and opt-in `TraceEvent`
+hooks), and adds the 0.5.0 virtual standard-library layer without changing
+the language execution path. The stdlib layer resolves only the three
+approved leaves into read-only `AkuuModule` namespaces of
+`BuiltinFunction` wrappers/constants:
 
 ```
  .ak source (UTF-8) / imported .ak files
@@ -1915,16 +2667,21 @@ Errors (errors.py: code/phase/hint + RuntimeFrame.column)
 
 | File | Responsibility |
 | --- | --- |
-| `akuupy/keywords.py` | Single source of truth for keywords (`KeywordSpec`, `KEYWORDS`, `TRANSLATION_MAP`), version constant (`AKUUPY_VERSION = "0.4.0"`). |
+| `akuupy/keywords.py` | Single source of truth for keywords (`KeywordSpec`, `KEYWORDS`, `TRANSLATION_MAP`), version constant (`AKUUPY_VERSION = "0.5.0"`). |
 | `akuupy/translator.py` | `translate` / `translate_with_details`: tokenize and splice keyword tokens; returns `TranslationResult` and `Replacement` records. |
 | `akuupy/errors.py` | Error hierarchy with `.code`/`.phase`/`.hint`, Somali message formatting, Python-exception → Somali message mapping, `RuntimeFrame` (with `.column`), `source_line_at`, exception-message helper. |
 | `akuupy/diagnostics.py` | Public `Diagnostic`, `DIAGNOSTIC_CODES`, `diagnostic_from_error`, `diagnostic_from_os_error`; JSON-serializable view of errors for API and `check --json`. |
 | `akuupy/tracing.py` | Public frozen `TraceEvent` with `.format()`/`.to_dict()` for opt-in interpreter tracing. |
-| `akuupy/interpreter.py` | Public `Interpreter`, `ExecutionLimits` re-export, `run`, `run_file`; parser wrapper, evaluator, operators, loops, calls, binding, classes/MRO/super, exceptions, module loader/cache, limits, error snapshots with columns, optional `trace_hook` event emission. |
+| `akuupy/interpreter.py` | Public `Interpreter`, `ExecutionLimits` re-export, `run`, `run_file`; parser wrapper, evaluator, operators, loops, calls, binding, classes/MRO/super, exceptions, module loader/cache (including reserved virtual `stdlib.*` resolution before local `.ak` lookup and no fallback), limits, error snapshots with columns, optional `trace_hook` event emission, optional `stdlib_policy` plumbing/read-only property. |
 | `akuupy/_analysis.py` | Internal: `SourceMap`, `_Validator`, `_ScopeAnalyzer`, `validate_program`, `analyze_scopes`; class/function/class-scope handling and import validation. |
 | `akuupy/_runtime.py` | Internal: `ExecutionLimits`, `Env`, `UserFunction`, controlled `AkuuInstance`/`AkuuClass`/`AkuuModule`/`BoundUserMethod`/`AkuuSuper`/`BoundExceptionInit`, `BuiltinFunction`, `BoundMethod`, C3 MRO, control/exception signals, `_METHOD_ALLOWLIST`. |
 | `akuupy/_builtins.py` | Internal: 25 whitelisted builtins, `super` helper, 31 built-in exception classes, `make_builtins()`, `make_extra_builtins()`, `make_exception_classes()`, `call_bound_method()` with size/iteration guards, atomic `dict.update`/set mutations, and `list.sort`. |
-| `akuupy/cli.py` | Argument parsing, `run`/`translate`/`check`/`keywords`, multi-file and JSON `check`, `run --module-root`/`--trace`, UTF-8/exact-newline output handling, exit codes. |
+| `akuupy/cli.py` | Argument parsing, `run`/`translate`/`check`/`keywords`, multi-file and JSON `check`, `run --module-root`/`--trace`, UTF-8/exact-newline output handling, exit codes. No 0.5.0 flags were added. |
+| `akuupy/_stdlib/__init__.py` | Internal registry: approved leaves (`APPROVED_STDLIB_MODULES`), read-only `AkuuModule` factory, `build_stdlib_module` dispatch; no deferred leaves. |
+| `akuupy/_stdlib/_policy.py` | Frozen host-side `JsonPolicy` and `StdlibPolicy` validation; no `FilePolicy`. |
+| `akuupy/_stdlib/xisaab.py` | Internal math adapters and controlled exports for `stdlib.xisaab`. |
+| `akuupy/_stdlib/waqti.py` | Internal strict ISO parser, clock adapter, formatter, `add`/`diff` for `stdlib.waqti`. |
+| `akuupy/_stdlib/json_support.py` | Internal strict pre-scan, parse callbacks/chunked integers, defense-in-depth post-parse validator, stringify pre-emission validator, and bounded incremental emitter for `stdlib.json`; pure in-memory only. |
 | `akuupy/__main__.py` | Enables `python -m akuupy`. |
 | `akuupy/__init__.py` | Public package exports and version. |
 | `main.py` | Entry point for `python main.py ...`. |
@@ -1975,6 +2732,14 @@ Execution model highlights:
   `Diagnostic` views contain only strings/numbers/frame metadata; trace events
   are constructed only when a host `trace_hook` is installed, and neither
   feature adds names or capabilities to `.ak` programs.
+- **Standard library is virtual and capability-free.** The interpreter
+  checks the reserved `stdlib` prefix before any local path lookup, builds
+  fresh read-only namespaces for exactly `stdlib.xisaab`, `stdlib.waqti`, and
+  `stdlib.json`, raises catchable `ModuleNotFoundError` for everything else
+  (including `soo_geli stdlib`, `stdlib.fayl`, and `stdlib.http`), and never
+  consults Python's import system or local files for those names. The
+  modules return only controlled primitives/containers and expose no
+  filesystem or network operation.
 
 ---
 
@@ -2022,22 +2787,32 @@ isolation.
    entries, the controlled `super` helper, and 31 interpreter-owned exception
    classes. No `open`, `getattr`, `setattr`, `type`, `object`, `eval`, `exec`,
    `compile`, `__import__`, `globals`, `locals`, `vars`, or `dir`.
-6. **No ambient capabilities beyond approved local source files.** There is no
-   host import system, file API, network API, subprocess API, or environment
-   access in the language. The only file reads are the entry `.ak` file and
-   local `.ak` modules selected by the interpreter's own loader within the
-   approved `module_root`. `geli`/`input` reads only configured stdin;
-   `daabac`/`print` writes only configured stdout. Other host callbacks are only
-  those passed to `Interpreter(...)`/`run(...)`/`run_file(...)` (`stdin`,
-  `stdout`, `input_fn`, and the optional host-only `trace_hook`). Diagnostics
-  and trace events carry only strings, numbers, and frame metadata; they do
-  not expose raw host objects or add `.ak` names/attributes.
-7. **Module loading is confined.** Module names are static identifiers/dotted
-   identifiers; no dynamic import of a variable string is possible. Paths are
+6. **No ambient capabilities beyond approved local source files, the three
+   pure stdlib leaves, and the configured clock.** There is no host import
+   system, file API, network API, subprocess API, or environment access in the
+   language. The only file reads are the entry `.ak` file and local `.ak`
+   modules selected by the interpreter's own loader within the approved
+   `module_root`. The 0.5.0 standard library (`stdlib.xisaab`, `stdlib.waqti`,
+   pure in-memory `stdlib.json`) adds no filesystem/network capability; only
+   `waqti.now`/`now_utc` read the configured trusted `clock` callback (or
+   system clock when `clock=None`). `geli`/`input` reads only configured stdin;
+   `daabac`/`print` writes only configured stdout. Other host callbacks are
+   only those passed to `Interpreter(...)`/`run(...)`/`run_file(...)`
+   (`stdin`, `stdout`, `input_fn`, the optional host-only `trace_hook`, and
+   the trusted `stdlib_policy.clock`). Diagnostics and trace events carry only
+   strings, numbers, and frame metadata; they do not expose raw host objects
+   or add `.ak` names/attributes.
+7. **Module loading is confined and `stdlib` is virtual.** Module names are
+   static identifiers/dotted identifiers; no dynamic import of a variable
+   string is possible. The reserved `stdlib` root takes precedence over local
+   `stdlib.ak`/`stdlib/*` paths and never falls back to them; only the three
+   approved leaves resolve, and `soo_geli stdlib`, unknown `stdlib.*`,
+   `stdlib.fayl`, and `stdlib.http` (and submodules) raise catchable
+   `ModuleNotFoundError`, never `SecurityError`. For local modules, paths are
    resolved and checked against the resolved approved root; candidates outside
    it raise `SecurityError`. Python import machinery and `sys.path` are never
-   consulted. Local files named like host modules (for example `os.ak`) contain
-   only AkuuPy source and confer no host capability.
+   consulted. Local files named like host modules (for example `os.ak`)
+   contain only AkuuPy source and confer no host capability.
 8. **Mutating operations and object stores are bounded.** `list.sort` computes
    keys before touching the list; `dict.update`, `dict.setdefault`, list slice
    assignment, `dict | dict`, `**` unpacking, mutating set methods, instance
@@ -2065,6 +2840,17 @@ isolation.
 
 All five values must be positive integers (booleans rejected);
 `ExecutionLimits(...)` raises `ValueError` otherwise.
+
+The 0.5.0 standard library reuses these limits: `max_sequence_length`
+bounds JSON container lengths, effective JSON string/key lengths
+(`min(JsonPolicy.max_string_length, max_sequence_length)`), JSON output
+chars (`min(JsonPolicy.max_chars, max_sequence_length)`), and formatted
+time results; `max_integer_bits` bounds JSON integers and `floor`/`ceil`
+results; `max_steps` charges stdlib builtin calls like other calls. Fixed
+stdlib caps are ISO time input `<= 64` code points, format pattern `<= 256`
+code points, and `JsonPolicy` bounds (`max_chars`, `max_depth` 1..128,
+`max_nodes`, `max_string_length`, `max_integer_digits` 1..4,300). All
+resource-limit violations raise uncatchable `ExecutionLimitError`.
 
 Examples of guarded operations (all raise `ExecutionLimitError`):
 
@@ -2134,15 +2920,73 @@ file, and network restrictions.
   and mutating set methods (`update`, `difference_update`,
   `intersection_update`, `symmetric_difference_update`). Do not assume any
   other failing host call inside a builtin is rolled back.
-- **Python's own integer/string conversion limit still applies.** CPython limits
-  decimal conversion of very large integers (`sys.int_max_str_digits`, default
-  4300 digits). `int("9" * 5000)`, `str(10 ** 5000)`, f-string formatting, and
+- **Python's own integer/string conversion limit still applies to ordinary
+  language conversions, except JSON integers.** CPython limits decimal
+  conversion of very large integers (`sys.int_max_str_digits`, default 4300
+  digits). `int("9" * 5000)`, `str(10 ** 5000)`, f-string formatting, and
   `%d` of such integers raise a host `ValueError` (wrapped as
   `AkuuRuntimeError`) even when the value is below `max_integer_bits`.
-- **Host callbacks are trusted.** `input_fn`, custom `stdin`/`stdout` streams,
-  and any host code that reads `.ak` files (`run_file`, the CLI, embedders) run
+  `stdlib.json` is the deliberate exception: JSON integer parse and format
+  use internal chunked decimal conversion within `max_integer_digits
+  <= 4300`, so JSON integer behavior is independent of the host
+  `sys.int_max_str_digits` setting.
+- **Host callbacks and embedder policy are trusted.** `input_fn`, custom
+  `stdin`/`stdout` streams, `stdlib_policy.clock`, any host `trace_hook`, and
+  any host code that reads `.ak` files (`run_file`, the CLI, embedders) run
   with full host privileges. `input_fn` must return a `str` (otherwise a
-  `TypeError` is reported).
+  `TypeError` is reported). `clock` must return a timezone-aware `datetime`;
+  its results and exceptions are mapped as documented, but a malicious clock
+  can return arbitrary times or perform host work. `JsonPolicy` fields are
+  trusted embedder configuration (Revision 4 Option A adds no separate hard
+  ceiling on `max_chars`); they are not an OS memory quota and cannot be
+  modified from `.ak` code.
+- **Standard-library scope and no filesystem/network capability.** AkuuPy
+  0.5.0 ships only `stdlib.xisaab`, `stdlib.waqti`, and pure in-memory
+  `stdlib.json`. There is no `stdlib.fayl`, `stdlib.http`, `json.read`,
+  `json.write`, `FilePolicy`, `_paths.py`/`_io.py`, or filesystem/network/
+  JSON-policy/clock CLI flag in any partial or experimental form. Importing
+  `stdlib.fayl` or `stdlib.http` (or submodules) raises catchable
+  `ModuleNotFoundError`, never `SecurityError`, and never falls back to local
+  files. 0.5.0 provides **no filesystem sandbox** and makes no such claim;
+  untrusted code still requires OS-level process/container isolation.
+- **JSON parse resource boundary (precise claim).** `json.parse` checks
+  `max_chars` before scanning, then runs the authoritative iterative
+  structural pre-scan before `json.loads` enforcing strict grammar and the
+  configured depth, node/key, container, decoded string/key, and integer
+  digit caps. Only syntactically valid input within those caps reaches the
+  host parser. `limits.max_integer_bits` is checked after bounded integer
+  conversion (bounded by the digit/input caps), not as a pre-conversion
+  allocation guarantee. Post-parse validation is **defense-in-depth only**;
+  it does not prevent allocations already made by `json.loads`, and no such
+  prevention is claimed. Duplicate-key detection and float-overflow
+  rejection occur during the bounded host parse. Host JSON calls are not
+  preemptible by `max_steps`, and there is no wall-clock timeout.
+- **JSON stringify resource boundary (precise claim).** `stringify` validates
+  exact types, `indent`, cycles, depth, nodes, strings/keys, containers,
+  integer digits/bits, and finite floats before emitting any output. Emission
+  is incremental into an internal bounded sink: string escaping is one input
+  code point per bounded piece, structural/indent text is chunked, and
+  integer digits are emitted in fixed-size chunks, checking the remaining
+  budget before every append. Exceeding `min(max_chars, max_sequence_length)`
+  aborts immediately, discards the partial buffer, and returns no string.
+  No full `json.dumps` runs on a complete value, user string, or key and no
+  unbounded escaped intermediate is built. This constrains in-memory
+  allocation, not CPU time; host calls remain non-preemptible.
+- **`stdlib.waqti` host time/clock dependence.** Only `now()`/`now_utc()`
+  read a clock or use host local time; `format`, `add`, and `diff` are
+  deterministic. `now()` converts the configured instant with host
+  `astimezone()` at call time and caches no offset, so wall-clock changes,
+  NTP adjustments, host timezone/DST changes, or OS/Python timezone caching
+  rules can move output backward or forward; `now_utc()` stays UTC. There is
+  no monotonicity, timezone-change notification, timer, or `sleep`. Only
+  fixed numeric offsets are represented; named timezone databases are not
+  used. Microseconds are truncated, never rounded.
+- **Raw host objects never cross the stdlib boundary.** Stdlib wrappers return
+  only plain AkuuPy `int`/`float`/`bool`/`str`/`list`/`dict`/`None` values or
+  raise controlled errors. `stdlib.json` performs no UTF-8 encode/decode and
+  produces no `OSError`, `FileNotFoundError`, `PermissionError`,
+  `UnicodeDecodeError`, or `UnicodeError`; pure `str` stringify emits a lone
+  surrogate unchanged. No approved stdlib function raises `SecurityError`.
 - **Object-model limitations.**
   - Classes support `__init__` only as a special method. Custom `__str__`,
     `__repr__`, `__eq__`, `__hash__`, `__bool__`, ordering, arithmetic,
@@ -2232,7 +3076,7 @@ file, and network restrictions.
   Source must be decoded text; AkuuPy does not implement PEP 263 coding cookies.
 - **Python version dependence.** Translation of keyword tokens inside f-string
   replacement fields relies on the Python 3.12+ tokenizer and host `ast`
-  grammar. AkuuPy 0.4 targets Python 3.12+ and is tested only on
+  grammar. AkuuPy 0.5 targets Python 3.12+ and is tested only on
   **Python 3.14.2 on Windows**. Host detail text after Somali message headers
   can vary between Python versions.
 
@@ -2257,6 +3101,8 @@ packages.
    - **Parameters:** e.g. `run examples/classes.ak`,
      `run examples/inheritance.ak`, `run examples/exceptions.ak`,
      `run examples/custom_errors.ak`, `run examples/modules/main.ak`,
+     `run examples/stdlib/math.ak`, `run examples/stdlib/time.ak`,
+     `run examples/stdlib/json.ak`,
      `check examples/classes.ak`, `translate examples/inheritance.ak`,
      `keywords`, or `--show-translation`. Limit flags such as `--max-steps
      50000` and `--module-root .` also work here.
@@ -2298,9 +3144,9 @@ packages.
 
 ## Running the tests
 
-Test suite: **359 `unittest` tests** — 15 translator, 56 interpreter, 43 CLI,
-99 0.2.0 feature tests, 96 0.3.0 feature tests, and 50 0.4.0 feature tests —
-standard library only.
+Test suite: **471 `unittest` tests** — 15 translator, 56 interpreter, 43 CLI,
+99 0.2.0 feature tests, 96 0.3.0 feature tests, 50 0.4.0 feature tests, and
+112 0.5.0 feature tests — standard library only.
 
 ```bash
 # From the AkuuPy project root:
@@ -2311,10 +3157,11 @@ python -m unittest discover -s tests -t . -v
 | --- | --- |
 | `tests/test_translator.py` | Keyword registry coverage (21 keywords), mixed Somali/English translation, strings/comments/attribute preservation, CRLF/indentation, f-strings, error locations. (15 tests.) |
 | `tests/test_interpreter.py` | Language semantics (control flow, loops, functions, closures, recursion, unpacking, containers, f-strings, builtins), error messages/locations/stacks, scope rules, unsupported-feature and dunder/attribute security checks, resource limits, `ExecutionLimits` validation, interpreter reuse. (56 tests; obsolete 0.2-only unsupported-feature assertions updated for 0.3.) |
-| `tests/test_cli.py` | End-to-end `run`/`translate`/`check`/`keywords` through `main.py` and `python -m akuupy`; bundled examples (exact output for new examples, `check` for every `.ak` file); errors and exit codes; Somali error categories; sort-key failure stacks; limit flags; UTF-8/CRLF preservation; `--show-translation`; in-process `main()`. (43 tests; version, example list, and unsupported-import expectations updated over 0.3/0.4.) |
+| `tests/test_cli.py` | End-to-end `run`/`translate`/`check`/`keywords` through `main.py` and `python -m akuupy`; bundled examples (exact output for new examples, `check` for every `.ak` file); errors and exit codes; Somali error categories; sort-key failure stacks; limit flags; UTF-8/CRLF preservation; `--show-translation`; in-process `main()`. (43 tests; version, example list, and unsupported-import expectations updated over 0.3/0.4/0.5.) |
 | `tests/test_v02_features.py` | 0.2.0 coverage: lists and `list.sort` (order, stability, `key`, `reverse`, atomicity, argument errors, growth guards), dictionaries (`get`/`update`/`setdefault`/`pop`/`popitem`/`del`, views, merge, nested dicts, guards), tuples, strings, functions, five Somali error headers, security, allowlist exactness, limits, and 0.1.0 regression compatibility. (99 tests.) |
 | `tests/test_v03_features.py` | 0.3.0 coverage: 21 keywords/translation; classes, constructors, attributes, methods, closures, callbacks, limits, tracebacks; inheritance, C3 MRO, multiple inheritance, `super`; exceptions, handlers, `else`/`finally`, propagation/re-raise, custom errors, runtime error conversion, handler cleanup, limits; local modules (imports, aliases, dotted namespaces, caching, cycles, missing modules, relative search, `.ak`-only confinement, symlink escape, read-only namespaces, module tracebacks, static errors, API `module_root`, interpreter reuse); security/limits for new constructs; cyclic exception-message safety; CLI examples, `--module-root`, custom-exception exit codes, compatibility. (96 tests.) |
 | `tests/test_v04_features.py` | 0.4.0 coverage: version/public exports and unchanged allowlists; error codes/phases/hints/formatting; `Diagnostic` conversion for syntax, runtime, security, and OS/UTF-8 errors; multi-file and `--json` `check` (success, mixed failures, missing/invalid files, no imports executed); `TraceEvent` formatting, trace hook API/call-line-return-exception events, imported modules, and `run --trace` stdout/stderr behavior. (50 tests.) |
+| `tests/test_v05_features.py` | 0.5.0 coverage: version/policy exports and unchanged allowlists; `JsonPolicy`/`StdlibPolicy` validation/frozen/plumbing; stdlib namespace, alias/dotted imports, deferred/unknown imports, reserved-namespace precedence/no fallback, read-only mutation, per-run reset; `xisaab` known values/domain/NaN/Infinity/overflow/types/floor-ceil bit limit; `waqti` clock contract, host-local vs UTC, no cache, ISO grammar, format tokens/escapes, add/diff, limits; JSON parse pre-scan boundaries (depth/nodes/keys/containers/decoded strings/surrogates/integer digits/chars), host-parse call counts, duplicate/non-finite/trailing/grammar rejection, chunked integer independence from `sys.int_max_str_digits`, post-parse defense-in-depth/host backstops, stringify oracle/indent/types/cycles/shared refs/validation-before-emission/output caps/incremental emitter/no full `json.dumps`, JSON/module security and no I/O; CLI static `check`/`check --json` schema/version/no deferred flags/run/trace/stdin/examples; deferred filesystem/network absence. (112 tests.) |
 
 The CLI tests launch subprocesses with the same Python interpreter
 (`sys.executable`), so they work inside a PyCharm virtualenv as well as a plain
@@ -2324,9 +3171,9 @@ passes; most time is process startup for CLI tests.
 The original 106 tests from 0.1.0 and the 107 additions from 0.2.0 are included
 in the 213 pre-0.3 tests; all 213 still pass (with the obsolete 0.2-only
 assertions disclosed in the release notes updated). The 0.3.0 suite adds 96
-tests, and the 0.4.0 suite adds 50 for a total of **359 passing tests**. Only
-the version assertions in the older suites were updated to `0.4.0`; no test was
-deleted, skipped, or weakened.
+tests, the 0.4.0 suite adds 50, and the 0.5.0 suite adds 112 for a total of
+**471 passing tests**. Only obsolete version/hint assertions in the older
+suites were updated for `0.5.0`; no test was deleted, skipped, or weakened.
 
 ---
 
@@ -2385,6 +3232,16 @@ deleted, skipped, or weakened.
 - **Change resource limits:** edit defaults in `ExecutionLimits`
   (`akuupy/_runtime.py`), CLI flags in `akuupy/cli.py`, and document new values
   in the README; add enforcement tests.
+- **Standard library:** the 0.5.0 approved scope is fixed to exactly
+  `stdlib.xisaab`, `stdlib.waqti`, and pure in-memory `stdlib.json` under
+  `akuupy/_stdlib/`. Do not add `stdlib.fayl`, `stdlib.http`, `json.read`/
+  `json.write`, `FilePolicy`, or filesystem/network/JSON-policy/clock CLI
+  flags without a separately approved plan and security review. Keep exports
+  wrapped in `BuiltinFunction`/read-only `AkuuModule`, keep policy dataclasses
+  host-side/frozen, keep JSON pre-scan authoritative before `json.loads`,
+  post-parse validation defense-in-depth only, and stringify validation +
+  bounded incremental emission; update `tests/test_v05_features.py` and this
+  README with any approved change.
 
 ---
 
@@ -2408,16 +3265,22 @@ AkuuPy/
 ├── akuupy/
 │   ├── __init__.py          # public exports, __version__
 │   ├── __main__.py          # python -m akuupy
-│   ├── keywords.py          # keyword registry + version (0.4.0)
+│   ├── keywords.py          # keyword registry + version (0.5.0)
 │   ├── translator.py        # token-aware .ak → Python translator
 │   ├── errors.py            # error classes, codes/phases/hints, Somali formatting
 │   ├── diagnostics.py       # Diagnostic / JSON diagnostics (check --json, API)
 │   ├── tracing.py           # TraceEvent for opt-in execution tracing
-│   ├── interpreter.py       # Interpreter / run / run_file / check / modules / trace_hook
+│   ├── interpreter.py       # Interpreter / run / run_file / check / modules / trace_hook / stdlib_policy
 │   ├── cli.py               # argparse CLI (run/translate/check/keywords, --json/--trace)
 │   ├── _analysis.py         # internal: source map, validator, scope analyzer
 │   ├── _runtime.py          # internal: limits, envs, runtime types, allowlists
-│   └── _builtins.py         # internal: builtins, super, exception classes, methods
+│   ├── _builtins.py         # internal: builtins, super, exception classes, methods
+│   └── _stdlib/             # internal 0.5.0 standard-library adapters
+│       ├── __init__.py      # approved-leaf registry, read-only namespace factory
+│       ├── _policy.py       # frozen JsonPolicy / StdlibPolicy (no FilePolicy)
+│       ├── xisaab.py        # stdlib.xisaab math adapters
+│       ├── waqti.py         # stdlib.waqti ISO time / clock / format / add / diff
+│       └── json_support.py  # stdlib.json strict pre-scan / parse / bounded stringify
 ├── examples/
 │   ├── hello.ak             # 0.1.0
 │   ├── conditions.ak        # 0.1.0
@@ -2431,9 +3294,16 @@ AkuuPy/
 │   ├── inheritance.ak       # 0.3.0
 │   ├── exceptions.ak        # 0.3.0
 │   ├── custom_errors.ak     # 0.3.0
-│   └── modules/
-│       ├── main.ak          # 0.3.0 module consumer
-│       └── xisaab.ak        # 0.3.0 helper module
+│   ├── modules/
+│   │   ├── main.ak          # 0.3.0 module consumer
+│   │   └── xisaab.ak        # 0.3.0 helper module
+│   └── stdlib/
+│       ├── math.ak          # 0.5.0 stdlib.xisaab example
+│       ├── time.ak          # 0.5.0 stdlib.waqti example
+│       └── json.ak          # 0.5.0 stdlib.json example
+├── docs/
+│   └── roadmap/
+│       └── AkuuPy-0.5.0-PLAN.md  # Revision 4 plan + release record
 └── tests/
     ├── __init__.py
     ├── test_translator.py
@@ -2441,20 +3311,27 @@ AkuuPy/
     ├── test_cli.py
     ├── test_v02_features.py
     ├── test_v03_features.py # 0.3.0 coverage
-    └── test_v04_features.py # 0.4.0 developer-tools coverage
+    ├── test_v04_features.py # 0.4.0 developer-tools coverage
+    └── test_v05_features.py # 0.5.0 standard-library coverage
 ```
 
-`_analysis.py`, `_runtime.py`, and `_builtins.py` are internal helper modules
-(names start with `_`); they are not part of the public API and may change
-between releases.
+`_analysis.py`, `_runtime.py`, `_builtins.py`, and `_stdlib/` are internal
+helper modules/packages (names start with `_`); they are not part of the
+python public API and may change between releases. The language-facing
+public namespaces are `stdlib.xisaab`, `stdlib.waqti`, and `stdlib.json`;
+the public host API additions are `JsonPolicy`, `StdlibPolicy`, and the
+optional `stdlib_policy` keyword/property.
 
 ## Project documents
 
-- [CHANGELOG.md](CHANGELOG.md) — release history and 0.4.0/0.3.0 notes.
+- [CHANGELOG.md](CHANGELOG.md) — release history and 0.5.0/0.4.0/0.3.0 notes.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development setup, verification steps,
   and review rules.
 - [SECURITY.md](SECURITY.md) — vulnerability reporting, scope, and secure-use
-  guidance.
+  guidance, including 0.5.0 stdlib/JSON/clock/no-filesystem/no-network
+  boundaries.
+- [docs/roadmap/AkuuPy-0.5.0-PLAN.md](docs/roadmap/AkuuPy-0.5.0-PLAN.md) —
+  Revision 4 approved plan with implementation and release records.
 - [LICENSE](LICENSE) — MIT License, Copyright (c) 2026 Akuu Developer.
 
 AkuuPy is released under the [MIT License](LICENSE).

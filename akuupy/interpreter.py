@@ -35,6 +35,8 @@ from ._builtins import (
     make_exception_classes,
     make_extra_builtins,
 )
+from ._stdlib import build_stdlib_module
+from ._stdlib._policy import StdlibPolicy
 from ._runtime import (
     AkuuClass,
     AkuuInstance,
@@ -150,6 +152,7 @@ class Interpreter:
         limits: ExecutionLimits | None = None,
         module_root: str | Path | None = None,
         trace_hook: Callable[[TraceEvent], None] | None = None,
+        stdlib_policy: StdlibPolicy | None = None,
     ) -> None:
         self.stdin: TextIO = stdin if stdin is not None else sys.stdin
         self.stdout: TextIO = stdout if stdout is not None else sys.stdout
@@ -160,7 +163,12 @@ class Interpreter:
             raise TypeError("limits must be an ExecutionLimits instance")
         if trace_hook is not None and not callable(trace_hook):
             raise TypeError("trace_hook must be callable")
+        if stdlib_policy is None:
+            stdlib_policy = StdlibPolicy()
+        if not isinstance(stdlib_policy, StdlibPolicy):
+            raise TypeError("stdlib_policy must be a StdlibPolicy instance")
         self.limits = limits
+        self._stdlib_policy = stdlib_policy
         self.module_root: Path | None = (
             None if module_root is None else Path(module_root).resolve()
         )
@@ -186,11 +194,18 @@ class Interpreter:
         self._env_records: dict[int, _ModuleRecord] = {}
         self._import_stack: list[_ModuleRecord] = []
         self._package_namespaces: dict[str, AkuuModule] = {}
+        self._stdlib_modules: dict[str, AkuuModule] = {}
         self._active_root: Path = Path.cwd().resolve()
         self._exception_stack: list[
             tuple[AkuuInstance, tuple[RuntimeFrame, ...]]
         ] = []
         self._class_build_stack: list[AkuuClass] = []
+
+    @property
+    def stdlib_policy(self) -> StdlibPolicy:
+        """Immutable standard-library policy configured for this interpreter."""
+
+        return self._stdlib_policy
 
     @property
     def modules(self) -> dict[Path, _ModuleRecord]:
@@ -224,6 +239,7 @@ class Interpreter:
         self._env_records = {}
         self._import_stack = []
         self._package_namespaces = {}
+        self._stdlib_modules = {}
         self._exception_stack = []
         self._class_build_stack = []
 
@@ -1162,6 +1178,8 @@ class Interpreter:
         if isinstance(obj, AkuuModule):
             if name in obj.children:
                 return obj.children[name]
+            if obj.exports is not None and name in obj.exports:
+                return obj.exports[name]
             if obj.env is not None and name in obj.env.values:
                 return obj.env.values[name]
             self._runtime_error(
@@ -1815,6 +1833,29 @@ class Interpreter:
         return candidates
 
     def _load_module(self, name: str, node: ast.AST) -> AkuuModule:
+        # The reserved virtual stdlib namespace takes precedence over local
+        # files and never falls back to path-based module loading.
+        if name == "stdlib" or name.startswith("stdlib."):
+            if name == "stdlib":
+                self._runtime_error(
+                    "ModuleNotFoundError",
+                    "Module-ka 'stdlib' lama helin; soo geli leaf la oggolaaday sida stdlib.xisaab.",
+                )
+            cached = self._stdlib_modules.get(name)
+            if cached is not None:
+                self._register_package(name, cached)
+                return cached
+            namespace = build_stdlib_module(self, name)
+            if namespace is None:
+                self._runtime_error(
+                    "ModuleNotFoundError",
+                    f"Module-ka '{name}' lagama helin stdlib-ka la oggolaaday ee AkuuPy 0.5.0.",
+                )
+            assert namespace is not None
+            self._stdlib_modules[name] = namespace
+            self._register_package(name, namespace)
+            return namespace
+
         chosen: Path | None = None
         for candidate in self._module_candidates(name):
             if candidate.is_file():
@@ -2286,6 +2327,7 @@ def run(
     limits: ExecutionLimits | None = None,
     module_root: str | Path | None = None,
     trace_hook: Callable[[TraceEvent], None] | None = None,
+    stdlib_policy: StdlibPolicy | None = None,
 ) -> None:
     """Execute an AkuuPy source string using a fresh interpreter."""
 
@@ -2296,6 +2338,7 @@ def run(
         limits=limits,
         module_root=module_root,
         trace_hook=trace_hook,
+        stdlib_policy=stdlib_policy,
     )
     interpreter.execute(source, filename=filename)
 
@@ -2309,6 +2352,7 @@ def run_file(
     limits: ExecutionLimits | None = None,
     module_root: str | Path | None = None,
     trace_hook: Callable[[TraceEvent], None] | None = None,
+    stdlib_policy: StdlibPolicy | None = None,
 ) -> None:
     """Execute an AkuuPy ``.ak`` file using a fresh interpreter."""
 
@@ -2319,6 +2363,7 @@ def run_file(
         limits=limits,
         module_root=module_root,
         trace_hook=trace_hook,
+        stdlib_policy=stdlib_policy,
     )
     interpreter.run_file(path)
 

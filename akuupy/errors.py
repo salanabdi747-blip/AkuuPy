@@ -13,8 +13,8 @@ _TRANSLATION_HINT = (
     "faylku waa inuu isticmaalo UTF-8."
 )
 _UNSUPPORTED_HINT = (
-    "Qaabkan lama taageero AkuuPy 0.4.0; eeg README qaybta "
-    "'Language supported in 0.4'."
+    "Qaabkan lama taageero AkuuPy 0.5.0; eeg README qaybta "
+    "'Language supported in 0.5'."
 )
 _SECURITY_HINT = (
     "AkuuPy ma ogola sifooyin gaar ah (private/dunder), awoodo host ah, "
@@ -85,8 +85,8 @@ def _hint_for_runtime(python_type: str) -> str | None:
             "Hubi module-ka iyo wareegga import-ka (check the module and import cycle)."
         ),
         "ModuleNotFoundError": (
-            "Hubi in module-ku yahay fayl .ak oo ku jiro --module-root "
-            "(check the .ak file and module root)."
+            "Hubi in module-ku yahay fayl .ak oo ku jiro --module-root ama "
+            "leaf la oggolaaday ee stdlib (xisaab, waqti, json)."
         ),
         "RecursionError": (
             "Hubi shuruudda joojinta recursion-ka (verify the base case)."
