@@ -51,7 +51,9 @@ class V03TestCase(unittest.TestCase):
     def setUp(self) -> None:
         self._tempdir = tempfile.TemporaryDirectory()
         self.addCleanup(self._tempdir.cleanup)
-        self.tempdir = Path(self._tempdir.name)
+        # Resolve once so path-alias platforms (Windows RUNNER~1, macOS
+        # /var -> /private/var) compare canonical runtime paths consistently.
+        self.tempdir = Path(self._tempdir.name).resolve()
 
     def write_ak(self, relative: str, source: str) -> Path:
         path = self.tempdir / relative

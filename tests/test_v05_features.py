@@ -90,7 +90,9 @@ class V05TestCase(unittest.TestCase):
     def setUp(self) -> None:
         self._tempdir = tempfile.TemporaryDirectory()
         self.addCleanup(self._tempdir.cleanup)
-        self.tempdir = Path(self._tempdir.name)
+        # Resolve once so path-alias platforms (Windows RUNNER~1, macOS
+        # /var -> /private/var) compare canonical runtime paths consistently.
+        self.tempdir = Path(self._tempdir.name).resolve()
 
     def write_ak(self, relative: str, source: str) -> Path:
         path = self.tempdir / relative
@@ -5044,6 +5046,17 @@ class V05JsonSecurityTests(V05TestCase):
     def test_json_import_and_calls_perform_no_filesystem_or_network_io(
         self,
     ) -> None:
+        # Construct the interpreter and module before installing I/O traps:
+        # Interpreter.__init__ canonicalizes cwd, which calls os.stat on
+        # Python 3.12. Every JSON parse/stringify operation runs under traps.
+        interpreter, stdout = self.make_interpreter()
+        module = build_stdlib_module(interpreter, "stdlib.json")
+        self.assertIsNotNone(module)
+        assert module is not None
+        parse = module.exports["parse"]
+        stringify = module.exports["stringify"]
+        self.assertIsInstance(parse, BuiltinFunction)
+        self.assertIsInstance(stringify, BuiltinFunction)
         with contextlib.ExitStack() as stack:
             for target, name in (
                 (builtins, "open"),
@@ -5061,12 +5074,14 @@ class V05JsonSecurityTests(V05TestCase):
                         side_effect=AssertionError(f"{name} must not be called"),
                     )
                 )
-            output = self.run_ak(
+            interpreter.run(
                 "soo_geli stdlib.json as j\n"
                 "x = j.parse('{\"a\": [1, 2, true, null]}')\n"
                 "daabac(j.stringify(x))\n"
-                "daabac(j.stringify(x, indent=2))\n"
+                "daabac(j.stringify(x, indent=2))\n",
+                filename="<test>",
             )
+            output = stdout.getvalue()
             self.assertEqual(
                 output,
                 '{"a": [1, 2, true, null]}\n'
@@ -5080,10 +5095,9 @@ class V05JsonSecurityTests(V05TestCase):
                 "}\n",
             )
             for value in ({"k": "v"}, [1, 2, 3], "text"):
-                self.stdlib_call("json", "stringify", value)
-                self.stdlib_call(
-                    "json", "parse", self.stdlib_call("json", "stringify", value)
-                )
+                encoded = interpreter._invoke(stringify, [value], {})
+                decoded = interpreter._invoke(parse, [encoded], {})
+                self.assertEqual(decoded, value)
 
     def test_stdlib_sources_have_no_forbidden_imports_or_calls(self) -> None:
         stdlib_dir = ROOT / "akuupy" / "_stdlib"
@@ -5786,6 +5800,12 @@ class V05DeferredAbsenceTests(V05TestCase):
             "daabac(w.diff('2026-12-27', '2026-12-28'))\n"
             "daabac(j.stringify(j.parse('{\"a\": [1, 2]}')))\n"
         )
+        # Construct the interpreter before installing I/O traps:
+        # Interpreter.__init__ canonicalizes cwd, which calls os.stat on
+        # Python 3.12. All stdlib imports/calls run under the traps.
+        interpreter, stdout = self.make_interpreter(
+            stdlib_policy=StdlibPolicy(clock=lambda: fixed),
+        )
         with contextlib.ExitStack() as stack:
             for target, name in (
                 (builtins, "open"),
@@ -5809,10 +5829,8 @@ class V05DeferredAbsenceTests(V05TestCase):
                         side_effect=AssertionError(f"{name} must not be called"),
                     )
                 )
-            output = self.run_ak(
-                source,
-                stdlib_policy=StdlibPolicy(clock=lambda: fixed),
-            )
+            interpreter.run(source, filename="<test>")
+        output = stdout.getvalue()
         self.assertEqual(
             output,
             "4.0 3\n"
