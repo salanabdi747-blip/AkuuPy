@@ -156,7 +156,7 @@ class V03TestCase(unittest.TestCase):
 
 class V03KeywordTests(V03TestCase):
     def test_release_version_and_all_21_keywords(self) -> None:
-        self.assertEqual(akuupy.__version__, "0.5.0")
+        self.assertEqual(akuupy.__version__, "0.6.0")
         self.assertEqual(len(KEYWORDS), 21)
         self.assertEqual(len(TRANSLATION_MAP), 21)
         self.assertEqual(len(KEYWORD_SPECS), 21)
@@ -1561,12 +1561,12 @@ class V03ModuleTests(V03TestCase):
         )
         self.assertEqual(error2.filename, str(badsecurity))
 
-        badfeature = self.write_ak("badfeature.ak", "f = lambda x: x\n")
+        badfeature = self.write_ak("badfeature.ak", "f = (x for x in range(3))\n")
         main3 = self.write_ak("main3.ak", "soo_geli badfeature\n")
         error3, _ = self.assert_file_error(
             main3,
             UnsupportedFeatureError,
-            contains=("Maanta lama taageero: lambda", str(badfeature)),
+            contains=("Maanta lama taageero: generator expression", str(badfeature)),
         )
         self.assertEqual(error3.filename, str(badfeature))
 

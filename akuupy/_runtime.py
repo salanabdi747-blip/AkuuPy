@@ -90,6 +90,28 @@ class UserFunction:
     __str__ = __repr__
 
 
+@dataclass(eq=False, repr=False)
+class LambdaFunction:
+    """An anonymous function created by a ``lambda`` expression."""
+
+    name: str
+    node: ast.Lambda
+    scope: ScopeInfo
+    closure: Env
+    defaults: tuple[Any, ...]
+    kw_defaults: tuple[Any, ...]
+    filename: str = "<akuu>"
+    source_lines: tuple[str, ...] = ()
+    source_map: Any = None
+    scopes: dict[int, ScopeInfo] = field(default_factory=dict)
+    owner_class: "AkuuClass | None" = None
+
+    def __repr__(self) -> str:
+        return "<shaqo <lambda>>"
+
+    __str__ = __repr__
+
+
 _EXCEPTIONS_BEING_FORMATTED: ContextVar[frozenset[int]] = ContextVar(
     "akuupy_exceptions_being_formatted", default=frozenset()
 )
@@ -127,11 +149,13 @@ def _exception_message(instance: "AkuuInstance") -> str:
 class AkuuInstance:
     """A controlled, interpreter-owned instance of an :class:`AkuuClass`."""
 
-    __slots__ = ("klass", "attrs")
+    __slots__ = ("klass", "attrs", "_frames", "_cause")
 
     def __init__(self, klass: "AkuuClass", attrs: dict[str, Any] | None = None) -> None:
         self.klass = klass
         self.attrs: dict[str, Any] = {} if attrs is None else attrs
+        self._frames: tuple[Any, ...] = ()
+        self._cause: "AkuuInstance | None" = None
 
     def __repr__(self) -> str:
         if self.klass.is_exception:
@@ -195,7 +219,7 @@ class BoundUserMethod:
     """A user-defined method bound to a controlled instance."""
 
     instance: AkuuInstance
-    function: UserFunction
+    function: "UserFunction | LambdaFunction"
     owner: AkuuClass | None = None
 
     def __repr__(self) -> str:
@@ -283,6 +307,7 @@ class _Frame:
     owner_class: "AkuuClass | None" = None
     instance: "AkuuInstance | None" = None
     column: int | None = None
+    precise_lines: bool = False
 
 
 class _ReturnSignal(Exception):
@@ -301,10 +326,19 @@ class _ContinueSignal(Exception):
 class _AkuuRaised(BaseException):
     """Internal carrier for a language-level raised exception instance."""
 
-    def __init__(self, instance: Any, frames: tuple[Any, ...] = ()) -> None:
+    def __init__(
+        self,
+        instance: Any,
+        frames: tuple[Any, ...] = (),
+        *,
+        cause: Any = None,
+        cause_frames: tuple[Any, ...] = (),
+    ) -> None:
         super().__init__(instance)
         self.instance = instance
         self.frames = tuple(frames)
+        self.cause = cause
+        self.cause_frames = tuple(cause_frames)
 
 
 # ---------------------------------------------------------------------------
@@ -477,6 +511,7 @@ __all__ = [
     "DEFAULT_LIMITS",
     "Env",
     "ExecutionLimits",
+    "LambdaFunction",
     "UserFunction",
     "_AkuuRaised",
     "_BreakSignal",

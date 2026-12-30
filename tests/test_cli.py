@@ -68,7 +68,7 @@ class CliBasicsTests(CliTestCase):
     def test_version_flag(self) -> None:
         result = run_main("--version")
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout, "akuupy 0.5.0\n")
+        self.assertEqual(result.stdout, "akuupy 0.6.0\n")
         self.assertEqual(result.stderr, "")
 
     def test_no_arguments_shows_usage_and_exits_2(self) -> None:
@@ -243,13 +243,16 @@ class CliExampleTests(CliTestCase):
             [
                 "classes.ak",
                 "collections.ak",
+                "comprehensions.ak",
                 "conditions.ak",
                 "custom_errors.ak",
                 "dictionaries.ak",
+                "error_causes.ak",
                 "exceptions.ak",
                 "functions.ak",
                 "hello.ak",
                 "inheritance.ak",
+                "lambdas.ak",
                 "loops.ak",
                 "strings.ak",
                 "tuples.ak",

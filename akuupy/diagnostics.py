@@ -53,6 +53,7 @@ class Diagnostic:
     source_line: str | None = None
     hint: str | None = None
     stack: tuple[RuntimeFrame, ...] = ()
+    cause: "Diagnostic | None" = None
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-serializable dictionary with stable keys."""
@@ -80,6 +81,8 @@ class Diagnostic:
                 }
                 for frame in self.stack
             ]
+        if self.cause is not None:
+            data["cause"] = self.cause.to_dict()
         return data
 
 
@@ -105,8 +108,11 @@ def diagnostic_from_error(error: AkuuError) -> Diagnostic:
     """Convert an :class:`AkuuError` into a structured :class:`Diagnostic`."""
 
     stack: tuple[RuntimeFrame, ...] = ()
+    cause: Diagnostic | None = None
     if isinstance(error, AkuuRuntimeError):
         stack = tuple(error.frames)
+        if error.cause is not None:
+            cause = diagnostic_from_error(error.cause)
     return Diagnostic(
         code=getattr(error, "code", DIAGNOSTIC_CODES["AkuuError"]),
         phase=getattr(error, "phase", "runtime"),
@@ -118,6 +124,7 @@ def diagnostic_from_error(error: AkuuError) -> Diagnostic:
         source_line=error.source_line,
         hint=error.hint,
         stack=stack,
+        cause=cause,
     )
 
 

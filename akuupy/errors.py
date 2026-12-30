@@ -13,8 +13,8 @@ _TRANSLATION_HINT = (
     "faylku waa inuu isticmaalo UTF-8."
 )
 _UNSUPPORTED_HINT = (
-    "Qaabkan lama taageero AkuuPy 0.5.0; eeg README qaybta "
-    "'Language supported in 0.5'."
+    "Qaabkan lama taageero AkuuPy 0.6.0; eeg README qaybta "
+    "'Language supported in 0.6'."
 )
 _SECURITY_HINT = (
     "AkuuPy ma ogola sifooyin gaar ah (private/dunder), awoodo host ah, "
@@ -267,6 +267,7 @@ class AkuuRuntimeError(AkuuError):
         python_type: str = "RuntimeError",
         frames: Iterable[RuntimeFrame] = (),
         hint: str | None = None,
+        cause: "AkuuRuntimeError | None" = None,
         **kwargs,
     ) -> None:
         super().__init__(
@@ -276,8 +277,9 @@ class AkuuRuntimeError(AkuuError):
         )
         self.python_type = python_type
         self.frames = tuple(frames)
+        self.cause = cause
 
-    def format(self) -> str:
+    def _format_header_and_frames(self) -> list[str]:
         lines = [f"Khalad: {self.message} ({self.python_type})"]
         if self.frames:
             frames: list[RuntimeFrame | None] = list(self.frames)
@@ -311,6 +313,14 @@ class AkuuRuntimeError(AkuuError):
             )
         elif self.filename:
             lines.append(f'  File "{self.filename}"')
+        return lines
+
+    def format(self) -> str:
+        lines = self._format_header_and_frames()
+        if self.cause is not None:
+            lines.append("  Khaladka asalka ah (direct cause):")
+            for cause_line in self.cause.format().splitlines():
+                lines.append(f"  {cause_line}")
         _append_hint(lines, self.hint)
         return "\n".join(lines)
 

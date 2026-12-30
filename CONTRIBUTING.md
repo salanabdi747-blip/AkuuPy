@@ -34,8 +34,10 @@ well-scoped language features are welcome.
 
 ## Development setup
 
-Requirements: **Python 3.12 or newer** (developed and tested on Python 3.14.2 on
-Windows). There is no build step and no third-party package to install.
+Requirements: **Python 3.12 or newer**. Local release verification is done on
+Python 3.14.2 on Windows, and `.github/workflows/ci.yml` defines the
+Python 3.12/3.13/3.14 matrix on Ubuntu, Windows, and macOS. There is no build
+step and no third-party package to install.
 
 ```bash
 # From the repository root. Virtual environment is optional.
@@ -44,7 +46,7 @@ python -m venv .venv
 # Windows cmd:        .venv\Scripts\activate.bat
 # Linux/macOS:        source .venv/bin/activate
 
-python main.py --version          # expected: akuupy 0.5.0
+python main.py --version          # expected: akuupy 0.6.0
 python -m unittest discover -s tests -t .
 ```
 
@@ -59,10 +61,28 @@ Run the full suite from the project root:
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite contains 471 tests for the 0.5.0 release (15 translator, 56
+The suite contains 525 tests for the 0.6.0 release (15 translator, 56
 interpreter, 43 CLI, 99 0.2.0 features, 96 0.3.0 features, 50 0.4.0
-features, and 112 0.5.0 features). CLI tests spawn subprocesses using
-`sys.executable`, so they work inside a virtual environment.
+features, 112 0.5.0 features, and 54 0.6.0 features). CLI tests spawn
+subprocesses using `sys.executable`, so they work inside a virtual
+environment.
+
+Quality-gate tools (all stdlib-only):
+
+```bash
+python tools/verify_examples.py
+python tools/benchmarks.py --repeats 5
+python tools/build_release.py
+python tools/verify_release.py
+```
+
+`verify_examples.py` checks every `examples/**/*.ak` file and runs all
+standalone runnable examples through both `python main.py run` and
+`python -m akuupy run`, requiring byte-identical stdout. `build_release.py`
+creates a deterministic archive from tracked files;
+`verify_release.py` checks its structure, extracts it into a clean temporary
+directory, and runs the full suite/examples there. Follow
+`docs/RELEASE_CHECKLIST.md` before any release.
 
 Also check the bundled examples and a few CLI paths:
 
@@ -81,12 +101,21 @@ python -m akuupy --version
 python -m compileall -q akuupy tests main.py
 ```
 
-All 17 bundled `.ak` files must pass `check`; the 16 runnable programs (all
-except the helper module `examples/modules/xisaab.ak`) must exit with status 0.
-`examples/hello.ak` needs one line of stdin (for example `echo Ayaan | python
-main.py run examples/hello.ak`). Use `python main.py check <file>` for a quick
-static check and `python main.py translate <file>` to inspect keyword
-translation without executing code.
+All 20 bundled `.ak` files must pass `check`; the 19 standalone runnable
+programs (all except the helper module `examples/modules/xisaab.ak`) must exit
+with status 0 through both CLI entries with identical stdout.
+`examples/hello.ak` needs one line of stdin (for example
+`echo Ayaan | python main.py run examples/hello.ak`). Use
+`python tools/verify_examples.py` to run the complete example gate. Use
+`python main.py check <file>` for a quick static check and
+`python main.py translate <file>` to inspect keyword translation without
+executing code.
+
+Also compile-check Python sources before committing:
+
+```bash
+python -m compileall -q akuupy tests tools main.py
+```
 
 ## Where to make changes
 
@@ -99,8 +128,20 @@ translation without executing code.
   allocation through the interpreter's limit/tick helpers.
 - **Syntax or runtime features:** update the AST allowlists and validators in
   `akuupy/_analysis.py`, use controlled runtime values in `akuupy/_runtime.py`,
-  and implement evaluation in `akuupy/interpreter.py`. Add positive, rejection,
-  security, limit, and traceback tests.
+  and implement evaluation in `akuupy/interpreter.py`. Lambdas use the
+  interpreter-owned `LambdaFunction` and the existing cancellation/argument
+  binder; comprehensions evaluate in their own lexical scope with per-iteration
+  step charging, `max_sequence_length` checks, and atomic failure. Add
+  positive, rejection, security, limit, scope, and traceback tests. Keep
+  generator expressions, `yield`, async, `with`, decorators, annotations, and
+  other deferred syntax rejected.
+- **Exceptions and diagnostics:** `_AkuuRaised` carries language exception
+  instances/frames and optional explicit cause links; `AkuuRuntimeError` and
+  `Diagnostic` render/serialize causes without host tracebacks (31-link cap,
+  cycle protection). Bare re-raise in `finally` uses the pending signal.
+  Keep `SecurityError`/`ExecutionLimitError` and static errors uncatchable and
+  never replaced by `finally`; add regression tests in
+  `tests/test_v06_features.py`.
 - **Exceptions:** extend `make_exception_classes()` in `akuupy/_builtins.py` so
   MRO and handler matching stay consistent. Do not make boundary errors
   catchable from `.ak` code.
@@ -109,8 +150,9 @@ translation without executing code.
   machinery. Keep the reserved virtual `stdlib` namespace ahead of local lookup
   with no local fallback. Add traversal, symlink, cycle, cache, and read-only
   namespace tests for loader changes.
-- **Standard library (0.5.0 approved scope only):** the shipped leaves are
-  exactly `stdlib.xisaab`, `stdlib.waqti`, and pure in-memory `stdlib.json`
+- **Standard library (approved scope):** the shipped leaves are exactly
+  `stdlib.xisaab` (31 exports after the nine 0.6.0 additions),
+  `stdlib.waqti` (5 exports), and pure in-memory `stdlib.json` (2 exports)
   under `akuupy/_stdlib/`. Do not add `stdlib.fayl`, `stdlib.http`,
   `json.read`/`json.write`, `FilePolicy`, `_paths.py`/`_io.py`, or
   filesystem/network/JSON-policy/clock CLI flags without a separately approved
@@ -120,9 +162,12 @@ translation without executing code.
   pre-scan before `json.loads`, defense-in-depth post-parse validation (never
   claimed to prevent allocations already made by `json.loads`), validation
   before emission, and bounded incremental stringify with partial-buffer
-  discard on overflow. Unknown/deferred stdlib imports must raise catchable
-  `ModuleNotFoundError`, never `SecurityError` and never a local fallback. Add
-  boundary, adversarial, and limit tests in `tests/test_v05_features.py`.
+  discard on overflow. New `xisaab` functions must use exact type validation
+  (bool rejected), sanitized host failures, integer-bit checks, and pre-host
+  bit/step estimates for expensive combinatorics. Unknown/deferred stdlib
+  imports must raise catchable `ModuleNotFoundError`, never `SecurityError`
+  and never a local fallback. Add boundary, adversarial, and limit tests in
+  `tests/test_v05_features.py` and/or `tests/test_v06_features.py`.
 - **Diagnostics, hints, and check output:** keep error `.code`/`.phase`/`.hint`
   metadata, `DIAGNOSTIC_CODES`, `Diagnostic.to_dict()` keys, and the default
   single-file `check` output stable or update README/CHANGELOG/tests together.

@@ -594,10 +594,6 @@ class InterpreterErrorTests(InterpreterTestCase):
     def test_unsupported_python_features_are_rejected_statically(self) -> None:
         cases = [
             ("from os import path\n", "import"),
-            ("f = lambda x: x\n", "lambda"),
-            ("x = [i for i in range(3)]\n", "list comprehension"),
-            ("x = {i for i in range(3)}\n", "set comprehension"),
-            ("x = {i: i for i in range(3)}\n", "dict comprehension"),
             ("x = (i for i in range(3))\n", "generator expression"),
             ("with x:\n    pass\n", "with"),
             ("async def f():\n    pass\n", "async function"),

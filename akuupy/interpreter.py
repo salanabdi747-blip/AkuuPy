@@ -1,4 +1,4 @@
-"""Tree-walking interpreter for AkuuPy 0.4.
+"""Tree-walking interpreter for AkuuPy 0.6.
 
 Pipeline
 --------
@@ -48,6 +48,7 @@ from ._runtime import (
     BuiltinFunction,
     Env,
     ExecutionLimits,
+    LambdaFunction,
     UserFunction,
     _AkuuRaised,
     _BreakSignal,
@@ -143,6 +144,8 @@ class _ModuleRecord:
 class Interpreter:
     """Execute AkuuPy source on a restrictive, AST-walking runtime."""
 
+    _MAX_EXCEPTION_CAUSE_DEPTH = 32
+
     def __init__(
         self,
         *,
@@ -196,9 +199,7 @@ class Interpreter:
         self._package_namespaces: dict[str, AkuuModule] = {}
         self._stdlib_modules: dict[str, AkuuModule] = {}
         self._active_root: Path = Path.cwd().resolve()
-        self._exception_stack: list[
-            tuple[AkuuInstance, tuple[RuntimeFrame, ...]]
-        ] = []
+        self._exception_stack: list[_AkuuRaised] = []
         self._class_build_stack: list[AkuuClass] = []
 
     @property
@@ -425,7 +426,12 @@ class Interpreter:
         if self._source_map is not None:
             location = self._source_map.location_for_ast(node)
             lineno = location.get("lineno")
-            if only_same_line and lineno is not None and lineno != frame.lineno:
+            if (
+                only_same_line
+                and not frame.precise_lines
+                and lineno is not None
+                and lineno != frame.lineno
+            ):
                 return
             if lineno is not None:
                 frame.lineno = lineno
@@ -434,7 +440,12 @@ class Interpreter:
                 frame.column = column
             return
         lineno = getattr(node, "lineno", None)
-        if only_same_line and lineno is not None and lineno != frame.lineno:
+        if (
+            only_same_line
+            and not frame.precise_lines
+            and lineno is not None
+            and lineno != frame.lineno
+        ):
             return
         if lineno is not None:
             frame.lineno = lineno
@@ -524,6 +535,15 @@ class Interpreter:
                 f"Xadka tallaabooyinka fulinta ({self.limits.max_steps}) ayaa la gaaray."
             )
 
+    def _charge_steps(self, count: int) -> None:
+        """Charge a batch of interpreter steps for bounded library work."""
+
+        self.steps += max(1, int(count))
+        if self.steps > self.limits.max_steps:
+            self._limit(
+                f"Xadka tallaabooyinka fulinta ({self.limits.max_steps}) ayaa la gaaray."
+            )
+
     def _check_int_size(self, value: Any) -> None:
         if (
             isinstance(value, int)
@@ -543,8 +563,12 @@ class Interpreter:
             return "module"
         if isinstance(value, AkuuSuper):
             return "super"
-        if isinstance(value, (UserFunction, BoundUserMethod, BoundMethod, BoundExceptionInit)):
-            return "hab" if not isinstance(value, UserFunction) else "shaqo"
+        if isinstance(value, (UserFunction, LambdaFunction, BoundUserMethod, BoundMethod, BoundExceptionInit)):
+            return (
+                "hab"
+                if not isinstance(value, (UserFunction, LambdaFunction))
+                else "shaqo"
+            )
         if isinstance(value, BuiltinFunction):
             return "builtin shaqo"
         return type(value).__name__
@@ -584,6 +608,7 @@ class Interpreter:
             value,
             (
                 UserFunction,
+                LambdaFunction,
                 BuiltinFunction,
                 BoundMethod,
                 BoundUserMethod,
@@ -599,7 +624,7 @@ class Interpreter:
     # -- calls and argument binding -------------------------------------
     def _invoke(self, func: Any, args: list[Any], kwargs: dict[str, Any]) -> Any:
         self._tick()
-        if isinstance(func, UserFunction):
+        if isinstance(func, (UserFunction, LambdaFunction)):
             return self._call_user_function(func, args, kwargs)
         if isinstance(func, BuiltinFunction):
             return func.impl(self, args, kwargs)
@@ -648,7 +673,7 @@ class Interpreter:
         found = self._lookup_class_attr(klass, "__init__")
         if found is not None:
             owner, initializer = found
-            if isinstance(initializer, UserFunction):
+            if isinstance(initializer, (UserFunction, LambdaFunction)):
                 result = self._call_user_function(
                     initializer,
                     [instance, *args],
@@ -688,7 +713,7 @@ class Interpreter:
 
     def _call_user_function(
         self,
-        function: UserFunction,
+        function: UserFunction | LambdaFunction,
         args: list[Any],
         kwargs: dict[str, Any],
         *,
@@ -712,6 +737,7 @@ class Interpreter:
             source_lines=function.source_lines,
             owner_class=owner,
             instance=bound_instance,
+            precise_lines=isinstance(function, LambdaFunction),
         )
         self.frames.append(frame)
         completed = False
@@ -741,6 +767,10 @@ class Interpreter:
                 is_module=False,
                 values=bound,
             )
+            if isinstance(function.node, ast.Lambda):
+                value = self._eval(function.node.body, local_env, function.scope)
+                completed = True
+                return value
             try:
                 self._exec_block(function.node.body, local_env, function.scope)
             except _ReturnSignal as signal:
@@ -772,7 +802,10 @@ class Interpreter:
                 ) = saved_context
 
     def _bind_arguments(
-        self, function: UserFunction, args: list[Any], kwargs: dict[str, Any]
+        self,
+        function: UserFunction | LambdaFunction,
+        args: list[Any],
+        kwargs: dict[str, Any],
     ) -> dict[str, Any]:
         arguments = function.node.args
         posonly = [arg.arg for arg in arguments.posonlyargs]
@@ -1122,7 +1155,7 @@ class Interpreter:
             found = self._lookup_class_attr(obj.klass, name)
             if found is not None:
                 owner, value = found
-                if isinstance(value, UserFunction):
+                if isinstance(value, (UserFunction, LambdaFunction)):
                     return BoundUserMethod(
                         obj, value, value.owner_class or owner
                     )
@@ -1141,7 +1174,7 @@ class Interpreter:
                 found = self._lookup_super_attr(obj, name)
                 if found is not None:
                     owner, value = found
-                    if isinstance(value, UserFunction):
+                    if isinstance(value, (UserFunction, LambdaFunction)):
                         return BoundUserMethod(
                             obj.instance, value, value.owner_class or owner
                         )
@@ -1158,7 +1191,7 @@ class Interpreter:
             found = self._lookup_super_attr(obj, name)
             if found is not None:
                 owner, value = found
-                if isinstance(value, UserFunction):
+                if isinstance(value, (UserFunction, LambdaFunction)):
                     return BoundUserMethod(
                         obj.instance, value, value.owner_class or owner
                     )
@@ -1608,7 +1641,9 @@ class Interpreter:
         klass = self._exception_classes.get(python_type)
         if klass is None or not klass.is_exception:
             klass = self._exception_classes["RuntimeError"]
-        return AkuuInstance(klass, {"args": (message,)})
+        instance = AkuuInstance(klass, {"args": (message,)})
+        instance._frames = frames
+        return instance
 
     def _exception_matches(self, instance: AkuuInstance, handler_type: Any) -> bool:
         if isinstance(handler_type, tuple):
@@ -1625,11 +1660,11 @@ class Interpreter:
     def _dispatch_handlers(
         self,
         node: ast.Try,
-        instance: AkuuInstance,
-        frames: tuple[RuntimeFrame, ...],
+        signal: _AkuuRaised,
         env: Env,
         scope: ScopeInfo,
     ) -> bool:
+        instance = signal.instance
         for handler in node.handlers:
             if handler.type is None:
                 matched = True
@@ -1638,7 +1673,7 @@ class Interpreter:
                 matched = self._exception_matches(instance, handler_value)
             if not matched:
                 continue
-            self._exception_stack.append((instance, frames))
+            self._exception_stack.append(signal)
             try:
                 if handler.name:
                     self._store_name(handler.name, instance, env, scope)
@@ -1673,43 +1708,90 @@ class Interpreter:
         env.values.pop(name, None)
 
     def _exec_try(self, node: ast.Try, env: Env, scope: ScopeInfo) -> None:
+        pending_signal: _AkuuRaised | None = None
+        pending_boundary: AkuuError | None = None
+
+        def run_finally() -> None:
+            if not node.finalbody:
+                return
+            if pending_signal is not None:
+                self._exception_stack.append(pending_signal)
+            try:
+                try:
+                    self._exec_block(node.finalbody, env, scope)
+                except BaseException:
+                    # Uncatchable boundary failures (security/limit errors)
+                    # must never be replaced or swallowed by a finally block.
+                    # Let the original boundary error continue to propagate.
+                    if pending_boundary is None:
+                        raise
+            finally:
+                if pending_signal is not None:
+                    self._exception_stack.pop()
+
         try:
             try:
-                self._exec_block(node.body, env, scope)
-            except _AkuuRaised as signal:
-                if not self._dispatch_handlers(
-                    node, signal.instance, signal.frames, env, scope
-                ):
+                try:
+                    self._exec_block(node.body, env, scope)
+                except _AkuuRaised as signal:
+                    if not self._dispatch_handlers(node, signal, env, scope):
+                        raise
+                except (_ReturnSignal, _BreakSignal, _ContinueSignal):
                     raise
+                except AkuuError as err:
+                    # Security and execution-limit failures are deliberately
+                    # not catchable by user code.  Static/validation failures
+                    # are also outside the program's runtime exception model.
+                    if isinstance(err, AkuuError) and (
+                        not isinstance(err, AkuuRuntimeError)
+                        or isinstance(err, (SecurityError, ExecutionLimitError))
+                    ):
+                        raise
+                    instance = self._exception_instance_from_runtime(
+                        err.python_type, err.message, err.frames
+                    )
+                    signal = _AkuuRaised(instance, err.frames)
+                    if not self._dispatch_handlers(node, signal, env, scope):
+                        raise signal
+                except Exception as exc:
+                    converted = self._convert_host_exception(exc)
+                    instance = self._exception_instance_from_runtime(
+                        converted.python_type, converted.message, converted.frames
+                    )
+                    signal = _AkuuRaised(instance, converted.frames)
+                    if not self._dispatch_handlers(node, signal, env, scope):
+                        raise signal from exc
+                else:
+                    self._exec_block(node.orelse, env, scope)
+            except _AkuuRaised as propagating:
+                pending_signal = propagating
+                raise
             except (_ReturnSignal, _BreakSignal, _ContinueSignal):
                 raise
             except AkuuError as err:
-                # Security and execution-limit failures are deliberately not
-                # catchable by user code.  Syntax/validation failures are also
-                # outside the program's runtime exception model.
-                if isinstance(err, (SecurityError, ExecutionLimitError)) or not isinstance(
-                    err, AkuuRuntimeError
+                if not isinstance(err, AkuuRuntimeError) or isinstance(
+                    err, (SecurityError, ExecutionLimitError)
                 ):
+                    pending_boundary = err
                     raise
                 instance = self._exception_instance_from_runtime(
                     err.python_type, err.message, err.frames
                 )
-                if not self._dispatch_handlers(node, instance, err.frames, env, scope):
-                    raise _AkuuRaised(instance, err.frames)
+                instance._frames = err.frames
+                signal = _AkuuRaised(instance, err.frames)
+                pending_signal = signal
+                raise signal from err
             except Exception as exc:
                 converted = self._convert_host_exception(exc)
                 instance = self._exception_instance_from_runtime(
                     converted.python_type, converted.message, converted.frames
                 )
-                if not self._dispatch_handlers(
-                    node, instance, converted.frames, env, scope
-                ):
-                    raise _AkuuRaised(instance, converted.frames) from exc
-            else:
-                self._exec_block(node.orelse, env, scope)
+                instance._frames = converted.frames
+                signal = _AkuuRaised(instance, converted.frames)
+                pending_signal = signal
+                raise signal from exc
         finally:
-            if node.finalbody:
-                self._exec_block(node.finalbody, env, scope)
+            run_finally()
 
     def _exec_raise(self, node: ast.Raise, env: Env, scope: ScopeInfo) -> None:
         if node.exc is None:
@@ -1718,13 +1800,18 @@ class Interpreter:
                     "RuntimeError",
                     "Ma jiro khalad firfircoon (active exception) oo dib loo tuuro.",
                 )
-            instance, original_frames = self._exception_stack[-1]
-            self._emit_trace("exception", detail=instance.klass.name)
+            active = self._exception_stack[-1]
+            self._emit_trace("exception", detail=active.instance.klass.name)
             raise _AkuuRaised(
-                instance, original_frames or self._snapshot()
+                active.instance,
+                active.frames or self._snapshot(),
+                cause=active.cause,
+                cause_frames=active.cause_frames,
             )
 
         value = self._eval(node.exc, env, scope)
+        cause_instance: AkuuInstance | None = None
+        cause_frames: tuple[RuntimeFrame, ...] = ()
         if node.cause is not None:
             cause = self._eval(node.cause, env, scope)
             is_exception_cause = (
@@ -1737,6 +1824,12 @@ class Interpreter:
                     "TypeError",
                     "'raise ... from ...' waxay u baahan tahay khalad (exception) ama None.",
                 )
+            if isinstance(cause, AkuuClass):
+                cause_instance = self._instantiate_class(cause, [], {})
+            elif isinstance(cause, AkuuInstance):
+                cause_instance = cause
+            if cause_instance is not None:
+                cause_frames = tuple(getattr(cause_instance, "_frames", ()) or ())
         if isinstance(value, AkuuClass):
             if not value.is_exception:
                 self._runtime_error(
@@ -1751,22 +1844,80 @@ class Interpreter:
                 "TypeError",
                 "Kaliya instance khalad (exception) ama fasal khalad ayaa la tuuri karaa.",
             )
+        if node.cause is not None:
+            # ``from None`` explicitly clears any previous cause; a real cause
+            # is stored on the language exception instance so that a later
+            # ``raise ... from caught`` can preserve a multi-link chain.
+            instance._cause = cause_instance
+        elif isinstance(value, AkuuInstance) and cause_instance is None:
+            cause_instance = getattr(instance, "_cause", None)
+            if cause_instance is not None:
+                cause_frames = tuple(getattr(cause_instance, "_frames", ()) or ())
         self._emit_trace("exception", detail=instance.klass.name)
-        raise _AkuuRaised(instance, self._snapshot())
+        frames = self._snapshot()
+        instance._frames = frames
+        raise _AkuuRaised(
+            instance,
+            frames,
+            cause=cause_instance,
+            cause_frames=cause_frames,
+        )
 
-    def _raise_uncaught(self, signal: _AkuuRaised) -> None:
-        instance = signal.instance
+    @staticmethod
+    def _uncaught_message(instance: AkuuInstance) -> str:
         try:
-            message = _exception_message(instance) or instance.klass.name
+            return _exception_message(instance) or instance.klass.name
         except Exception:
             # User-controlled exception attributes can be cyclic or deeply
             # nested.  Formatting must never leak a raw host error (such as
             # RecursionError) out of the interpreter boundary.
-            message = instance.klass.name
-        frames = signal.frames if signal.frames else self._snapshot()
-        raise AkuuRuntimeError(
-            message, python_type=instance.klass.name, frames=frames
+            return instance.klass.name
+
+    def _chains_cause(self, instance: AkuuInstance) -> AkuuInstance | None:
+        """Return the explicit cause of *instance*, or ``None`` when absent.
+
+        Each exception instance stores at most one explicit cause link.
+        Links are followed only when formatting an uncaught error, so this
+        helper is not used on the hot path.  Cycles are detected by callers.
+        """
+
+        cause = getattr(instance, "_cause", None)
+        return cause if isinstance(cause, AkuuInstance) else None
+
+    def _uncaught_error_chain(
+        self,
+        instance: AkuuInstance,
+        frames: tuple[RuntimeFrame, ...],
+        *,
+        seen: frozenset[int] = frozenset(),
+        depth: int = 0,
+    ) -> AkuuRuntimeError:
+        seen = seen | {id(instance)}
+        cause_error: AkuuRuntimeError | None = None
+        cause = self._chains_cause(instance)
+        if (
+            cause is not None
+            and depth + 1 < self._MAX_EXCEPTION_CAUSE_DEPTH
+            and id(cause) not in seen
+        ):
+            cause_frames = tuple(getattr(cause, "_frames", ()) or ())
+            cause_error = self._uncaught_error_chain(
+                cause,
+                cause_frames,
+                seen=seen,
+                depth=depth + 1,
+            )
+        return AkuuRuntimeError(
+            self._uncaught_message(instance),
+            python_type=instance.klass.name,
+            frames=frames,
+            cause=cause_error,
         )
+
+    def _raise_uncaught(self, signal: _AkuuRaised) -> None:
+        instance = signal.instance
+        frames = signal.frames if signal.frames else self._snapshot()
+        raise self._uncaught_error_chain(instance, frames)
 
     # -- local .ak modules ----------------------------------------------
     def _exec_import(self, node: ast.Import, env: Env, scope: ScopeInfo) -> None:
@@ -1849,7 +2000,7 @@ class Interpreter:
             if namespace is None:
                 self._runtime_error(
                     "ModuleNotFoundError",
-                    f"Module-ka '{name}' lagama helin stdlib-ka la oggolaaday ee AkuuPy 0.5.0.",
+                    f"Module-ka '{name}' lagama helin stdlib-ka la oggolaaday ee AkuuPy 0.6.0.",
                 )
             assert namespace is not None
             self._stdlib_modules[name] = namespace
@@ -2083,6 +2234,16 @@ class Interpreter:
                 return self._eval(node.body, env, scope)
             return self._eval(node.orelse, env, scope)
 
+        if isinstance(node, ast.Lambda):
+            return self._eval_lambda(node, env, scope)
+
+        if isinstance(node, ast.ListComp):
+            return self._eval_comprehension(node, list, env, scope)
+        if isinstance(node, ast.SetComp):
+            return self._eval_comprehension(node, set, env, scope)
+        if isinstance(node, ast.DictComp):
+            return self._eval_comprehension(node, dict, env, scope)
+
         if isinstance(node, ast.List):
             return self._eval_sequence_literal(node.elts, list, env, scope)
 
@@ -2129,6 +2290,120 @@ class Interpreter:
             f"Maanta lama taageero: {type(node).__name__}.",
         )
         raise AssertionError("unreachable")  # pragma: no cover
+
+    def _eval_lambda(
+        self, node: ast.Lambda, env: Env, scope: ScopeInfo
+    ) -> LambdaFunction:
+        comp_scope = self.scopes.get(id(node))
+        if comp_scope is None:  # pragma: no cover - analyzer guarantee
+            self._runtime_error("RuntimeError", "Scope-ka lambda-ga lama helin.")
+        defaults = tuple(self._eval(default, env, scope) for default in node.args.defaults)
+        kw_defaults = tuple(
+            _MISSING if default is None else self._eval(default, env, scope)
+            for default in node.args.kw_defaults
+        )
+        in_class_body = scope.kind == "class"
+        owner_class = None
+        closure = env
+        if in_class_body:
+            if self._class_build_stack:
+                owner_class = self._class_build_stack[-1]
+            closure = env.parent if env.parent is not None else env
+        return LambdaFunction(
+            name="<lambda>",
+            node=node,
+            scope=comp_scope,
+            closure=closure,
+            defaults=defaults,
+            kw_defaults=kw_defaults,
+            filename=self.filename,
+            source_lines=tuple(self.source_lines),
+            source_map=self._source_map,
+            scopes=self.scopes,
+            owner_class=owner_class,
+        )
+
+    def _eval_comprehension(
+        self,
+        node: ast.ListComp | ast.SetComp | ast.DictComp,
+        ctor: Callable[[list[Any]], Any] | type[dict],
+        env: Env,
+        scope: ScopeInfo,
+    ) -> Any:
+        comp_scope = self.scopes.get(id(node))
+        if comp_scope is None:  # pragma: no cover - analyzer guarantee
+            self._runtime_error("RuntimeError", "Scope-ka fahamka lama helin.")
+        closure_env = (
+            env.parent
+            if scope.kind == "class" and env.parent is not None
+            else env
+        )
+        comp_env = Env(parent=closure_env, scope=comp_scope, is_module=False)
+        limit = self.limits.max_sequence_length
+        is_dict = isinstance(node, ast.DictComp)
+        active_frame = self.frames[-1] if self.frames else None
+        previous_precise = (
+            active_frame.precise_lines if active_frame is not None else False
+        )
+        if active_frame is not None:
+            # Comprehension internals and their element/filter expressions
+            # may span multiple source lines.  Let diagnostics follow them
+            # instead of freezing the frame on the statement that started the
+            # comprehension, then restore the surrounding loop semantics.
+            active_frame.precise_lines = True
+        try:
+            # The first iterable is evaluated in the enclosing scope.  Its
+            # values are consumed lazily through the step-accounted helper.
+            first_iterable = self._eval(node.generators[0].iter, env, scope)
+            result: Any = {} if is_dict else ([] if ctor is list else set())
+
+            def record(key_or_value: Any, value: Any = _MISSING) -> None:
+                if is_dict:
+                    if key_or_value in result:
+                        result[key_or_value] = value
+                        return
+                    if len(result) >= limit:
+                        self._limit(f"Xadka dhererka xogta ({limit}) ayaa la gaaray.")
+                    result[key_or_value] = value
+                    return
+                if ctor is list:
+                    if len(result) >= limit:
+                        self._limit(f"Xadka dhererka xogta ({limit}) ayaa la gaaray.")
+                    result.append(key_or_value)
+                    return
+                if key_or_value not in result and len(result) >= limit:
+                    self._limit(f"Xadka dhererka xogta ({limit}) ayaa la gaaray.")
+                result.add(key_or_value)
+
+            def run_generator(index: int, iterable: Any) -> None:
+                generator = node.generators[index]
+                for item in self._iter_values(iterable):
+                    self._tick()
+                    self._assign_target(generator.target, item, comp_env, comp_scope)
+                    if any(
+                        not self._truthy(self._eval(condition, comp_env, comp_scope))
+                        for condition in generator.ifs
+                    ):
+                        continue
+                    if index + 1 < len(node.generators):
+                        next_iterable = self._eval(
+                            node.generators[index + 1].iter, comp_env, comp_scope
+                        )
+                        run_generator(index + 1, next_iterable)
+                        continue
+                    if is_dict:
+                        assert isinstance(node, ast.DictComp)
+                        key = self._eval(node.key, comp_env, comp_scope)
+                        value = self._eval(node.value, comp_env, comp_scope)
+                        record(key, value)
+                    else:
+                        record(self._eval(node.elt, comp_env, comp_scope))
+
+            run_generator(0, first_iterable)
+            return result
+        finally:
+            if active_frame is not None:
+                active_frame.precise_lines = previous_precise
 
     def _make_super(self, args: list[Any]) -> AkuuSuper:
         if len(args) == 0:

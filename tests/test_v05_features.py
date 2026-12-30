@@ -1,4 +1,4 @@
-"""Tests for AkuuPy 0.5.0: the three approved standard-library modules.
+"""Tests for AkuuPy 0.6.0: the three approved standard-library modules.
 
 Coverage includes the virtual ``stdlib`` namespace and policy plumbing,
 ``stdlib.xisaab``, ``stdlib.waqti``, pure in-memory ``stdlib.json`` (including
@@ -254,8 +254,8 @@ class V05TestCase(unittest.TestCase):
 
 class V05InfrastructureTests(V05TestCase):
     def test_version_and_policy_exports_are_0_5_0(self) -> None:
-        self.assertEqual(AKUUPY_VERSION, "0.5.0")
-        self.assertEqual(akuupy.__version__, "0.5.0")
+        self.assertEqual(AKUUPY_VERSION, "0.6.0")
+        self.assertEqual(akuupy.__version__, "0.6.0")
         self.assertTrue({"JsonPolicy", "StdlibPolicy"}.issubset(set(akuupy.__all__)))
         self.assertIs(akuupy.JsonPolicy, JsonPolicy)
         self.assertIs(akuupy.StdlibPolicy, StdlibPolicy)
@@ -476,6 +476,15 @@ class V05InfrastructureTests(V05TestCase):
                 "isfinite",
                 "isnan",
                 "isinf",
+                "isclose",
+                "trunc",
+                "gcd",
+                "lcm",
+                "hypot",
+                "factorial",
+                "comb",
+                "perm",
+                "fsum",
             },
             "waqti": {"now", "now_utc", "format", "add", "diff"},
             "json": {"parse", "stringify"},
@@ -5127,7 +5136,7 @@ class V05JsonSecurityTests(V05TestCase):
 
 
 # ---------------------------------------------------------------------------
-# CLI behavior for 0.5.0
+# CLI behavior for 0.6.0
 # ---------------------------------------------------------------------------
 
 
@@ -5159,10 +5168,10 @@ class V05CliTests(V05TestCase):
             with self.subTest(module=module):
                 result = self.run_cli("--version", module=module)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, "akuupy 0.5.0\n")
+                self.assertEqual(result.stdout, "akuupy 0.6.0\n")
                 self.assertEqual(result.stderr, "")
-        self.assertEqual(AKUUPY_VERSION, "0.5.0")
-        self.assertEqual(akuupy.__version__, "0.5.0")
+        self.assertEqual(AKUUPY_VERSION, "0.6.0")
+        self.assertEqual(akuupy.__version__, "0.6.0")
 
     def test_help_and_parser_have_no_deferred_or_policy_flags(self) -> None:
         forbidden = (
@@ -5419,6 +5428,17 @@ class V05CliTests(V05TestCase):
                 "isfinite(1.5): True\n"
                 "isnan(nan): True\n"
                 "isinf(inf): True\n"
+                "isclose(1.0, 1.0 + 1e-10): True\n"
+                "isclose(1.0, 1.1): False\n"
+                "trunc(3.7): 3\n"
+                "trunc(-3.7): -3\n"
+                "gcd(48, 18): 6\n"
+                "lcm(21, 6): 42\n"
+                "hypot(3, 4): 5.0\n"
+                "factorial(6): 720\n"
+                "comb(5, 2): 10\n"
+                "perm(5, 2): 20\n"
+                "fsum([0.1] * 10): 1.0\n"
             ),
             "time.ak": (
                 "2026-12-27\n"
@@ -5588,6 +5608,15 @@ class V05DeferredAbsenceTests(V05TestCase):
                 "isfinite",
                 "isnan",
                 "isinf",
+                "isclose",
+                "trunc",
+                "gcd",
+                "lcm",
+                "hypot",
+                "factorial",
+                "comb",
+                "perm",
+                "fsum",
             },
             "waqti": {"now", "now_utc", "format", "add", "diff"},
             "json": {"parse", "stringify"},

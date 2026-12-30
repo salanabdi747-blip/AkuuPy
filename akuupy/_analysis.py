@@ -189,15 +189,16 @@ _ALLOWED_NODE_TYPES = frozenset(
         ast.JoinedStr,
         ast.FormattedValue,
         ast.Starred,
+        ast.Lambda,
+        ast.ListComp,
+        ast.SetComp,
+        ast.DictComp,
+        ast.comprehension,
     }
 )
 
 _FEATURE_LABELS = {
-    ast.Lambda: "lambda",
     ast.ImportFrom: "import",
-    ast.ListComp: "list comprehension",
-    ast.SetComp: "set comprehension",
-    ast.DictComp: "dict comprehension",
     ast.GeneratorExp: "generator expression",
     ast.TryStar: "try/except*",
     ast.With: "with",
@@ -416,6 +417,60 @@ class _Validator(ast.NodeVisitor):
         if self.function_depth == 0:
             self._syntax(node, "'nonlocal' waa inuu ku jiraa shaqo gudaha shaqo kale.")
 
+    def _validate_callable_arguments(self, args: ast.arguments) -> None:
+        all_args = [*args.posonlyargs, *args.args, *args.kwonlyargs]
+        if args.vararg is not None:
+            all_args.append(args.vararg)
+        if args.kwarg is not None:
+            all_args.append(args.kwarg)
+        for argument in all_args:
+            if argument.annotation is not None:
+                self._unsupported(argument, "type annotations")
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        self._validate_callable_arguments(node.args)
+        for default in node.args.defaults:
+            self.visit(default)
+        for default in node.args.kw_defaults:
+            if default is not None:
+                self.visit(default)
+        outer_loop = self.loop_depth
+        self.function_depth += 1
+        self.loop_depth = 0
+        try:
+            self.visit(node.body)
+        finally:
+            self.function_depth -= 1
+            self.loop_depth = outer_loop
+
+    def _visit_comprehension(
+        self, node: ast.ListComp | ast.SetComp | ast.DictComp
+    ) -> None:
+        if not node.generators:
+            self._syntax(node, "Fahamka (comprehension) waa inuu leeyahay 'for' ugu yaraan hal.")
+        for generator in node.generators:
+            if generator.is_async:
+                self._unsupported(node, "async comprehension")
+            self._validate_target(generator.target)
+            self.visit(generator.target)
+            self.visit(generator.iter)
+            for condition in generator.ifs:
+                self.visit(condition)
+        if isinstance(node, ast.DictComp):
+            self.visit(node.key)
+            self.visit(node.value)
+        else:
+            self.visit(node.elt)
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._visit_comprehension(node)
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self._visit_comprehension(node)
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._visit_comprehension(node)
+
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         if node.decorator_list:
             raise UnsupportedFeatureError(
@@ -513,6 +568,20 @@ class _LocalCollector(ast.NodeVisitor):
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         self.assigned.add(node.name)
 
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        # Lambda parameters and body belong to the lambda's own scope.
+        return
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        # Comprehension loop variables are scoped to the comprehension.
+        return
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        return
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        return
+
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
             bound = alias.asname if alias.asname is not None else alias.name.split(".")[0]
@@ -571,19 +640,93 @@ class _RefCollector(ast.NodeVisitor):
         for statement in node.body:
             self.visit(statement)
 
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        # Defaults are evaluated in the enclosing scope; the body belongs to
+        # the lambda's own scope.
+        for default in node.args.defaults:
+            self.visit(default)
+        for default in node.args.kw_defaults:
+            if default is not None:
+                self.visit(default)
 
-class _DirectDefCollector(ast.NodeVisitor):
-    """Find function/class definitions directly owned by a scope."""
+    def _visit_comprehension_outer(self, node: ast.AST) -> None:
+        # Only the first iterable is evaluated in the enclosing scope; the
+        # rest of the comprehension belongs to its own child scope.
+        generators = getattr(node, "generators", ())
+        if generators:
+            self.visit(generators[0].iter)
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._visit_comprehension_outer(node)
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self._visit_comprehension_outer(node)
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._visit_comprehension_outer(node)
+
+
+class _DirectScopeCollector(ast.NodeVisitor):
+    """Find scopes directly owned by one lexical scope.
+
+    The visitor records nested functions, classes, lambdas, and
+    comprehensions without descending into their bodies.  Expressions that
+    are evaluated in the enclosing scope (function/lambda defaults, class
+    bases, and a comprehension's first iterable) are still visited.
+    """
 
     def __init__(self) -> None:
         self.functions: list[ast.FunctionDef] = []
         self.classes: list[ast.ClassDef] = []
+        self.lambdas: list[ast.Lambda] = []
+        self.comprehensions: list[ast.ListComp | ast.SetComp | ast.DictComp] = []
+
+    def _visit_callable_defaults(self, args: ast.arguments) -> None:
+        for default in args.defaults:
+            self.visit(default)
+        for default in args.kw_defaults:
+            if default is not None:
+                self.visit(default)
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self.functions.append(node)
+        self._visit_callable_defaults(node.args)
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         self.classes.append(node)
+        for base in node.bases:
+            self.visit(base)
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        self.lambdas.append(node)
+        self._visit_callable_defaults(node.args)
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self.comprehensions.append(node)
+        if node.generators:
+            self.visit(node.generators[0].iter)
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self.comprehensions.append(node)
+        if node.generators:
+            self.visit(node.generators[0].iter)
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self.comprehensions.append(node)
+        if node.generators:
+            self.visit(node.generators[0].iter)
+
+
+def _target_names(target: ast.AST) -> set[str]:
+    names: set[str] = set()
+    if isinstance(target, ast.Name):
+        names.add(target.id)
+    elif isinstance(target, ast.Starred):
+        names.update(_target_names(target.value))
+    elif isinstance(target, (ast.Tuple, ast.List)):
+        for element in target.elts:
+            names.update(_target_names(element))
+    return names
 
 
 class _ScopeAnalyzer:
@@ -604,20 +747,33 @@ class _ScopeAnalyzer:
         raise AkuuSyntaxError(message, **self.source_map.location_for_ast(node))
 
     @staticmethod
-    def _direct_defs(
-        body: list[ast.stmt],
-    ) -> tuple[list[ast.FunctionDef], list[ast.ClassDef]]:
-        finder = _DirectDefCollector()
-        for statement in body:
+    def _collect_statements(statements: list[ast.stmt]) -> _DirectScopeCollector:
+        finder = _DirectScopeCollector()
+        for statement in statements:
             finder.visit(statement)
-        return finder.functions, finder.classes
+        return finder
+
+    @staticmethod
+    def _collect_expression(expression: ast.AST) -> _DirectScopeCollector:
+        finder = _DirectScopeCollector()
+        finder.visit(expression)
+        return finder
+
+    def _build_found_children(
+        self, finder: _DirectScopeCollector, parent_scope: ScopeInfo
+    ) -> None:
+        for function in finder.functions:
+            self._build_function_scope(function, parent_scope)
+        for klass in finder.classes:
+            self._build_class_scope(klass, parent_scope)
+        for lam in finder.lambdas:
+            self._build_lambda_scope(lam, parent_scope)
+        for comp in finder.comprehensions:
+            self._build_comprehension_scope(comp, parent_scope)
 
     def _build_children(self, scope: ScopeInfo) -> None:
-        functions, classes = self._direct_defs(scope.node.body)  # type: ignore[attr-defined]
-        for function in functions:
-            self._build_function_scope(function, scope)
-        for klass in classes:
-            self._build_class_scope(klass, scope)
+        finder = self._collect_statements(scope.node.body)  # type: ignore[attr-defined]
+        self._build_found_children(finder, scope)
 
     def _build_class_scope(self, klass: ast.ClassDef, outer_scope: ScopeInfo) -> None:
         local_collector = _LocalCollector()
@@ -644,14 +800,13 @@ class _ScopeAnalyzer:
         outer_scope.children.append(class_scope)
         self.scopes[id(klass)] = class_scope
 
-        # Python methods do not close over the class namespace.  Method scopes
-        # are therefore children of the lexical scope that encloses the class,
-        # while the class scope itself is used only to execute the class body.
-        functions, classes = self._direct_defs(klass.body)
-        for method in functions:
-            self._build_function_scope(method, outer_scope)
-        for nested in classes:
-            self._build_class_scope(nested, outer_scope)
+        # Python methods and lambdas do not close over the class namespace.
+        # Their scopes are therefore children of the lexical scope that
+        # encloses the class, while the class scope itself is used only to
+        # execute the class body.  The same rule applies to comprehensions in
+        # the class body (their first iterable still runs in the class scope).
+        finder = self._collect_statements(klass.body)
+        self._build_found_children(finder, outer_scope)
 
     def _build_function_scope(
         self, function: ast.FunctionDef, parent_scope: ScopeInfo
@@ -714,6 +869,74 @@ class _ScopeAnalyzer:
         self.scopes[id(function)] = child
         self._build_children(child)
 
+    @staticmethod
+    def _callable_parameter_names(node: ast.Lambda) -> list[str]:
+        args = node.args
+        all_args = [*args.posonlyargs, *args.args, *args.kwonlyargs]
+        if args.vararg is not None:
+            all_args.append(args.vararg)
+        if args.kwarg is not None:
+            all_args.append(args.kwarg)
+        return [argument.arg for argument in all_args]
+
+    def _build_lambda_scope(
+        self, node: ast.Lambda, parent_scope: ScopeInfo
+    ) -> None:
+        param_names = self._callable_parameter_names(node)
+        seen: set[str] = set()
+        for param in param_names:
+            if param in seen:
+                self._syntax(
+                    node, f"Doodda '{param}' laba jeer ayaa lagu qeexay lambda-ga."
+                )
+            seen.add(param)
+        child = ScopeInfo(
+            node=node,
+            name="<lambda>",
+            kind="function",
+            parent=parent_scope,
+            locals=set(param_names),
+        )
+        parent_scope.children.append(child)
+        self.scopes[id(node)] = child
+        finder = self._collect_expression(node.body)
+        self._build_found_children(finder, child)
+
+    def _build_comprehension_scope(
+        self,
+        node: ast.ListComp | ast.SetComp | ast.DictComp,
+        parent_scope: ScopeInfo,
+    ) -> None:
+        local_names: set[str] = set()
+        for generator in node.generators:
+            local_names.update(_target_names(generator.target))
+        child = ScopeInfo(
+            node=node,
+            name="<comprehension>",
+            kind="function",
+            parent=parent_scope,
+            locals=local_names,
+        )
+        parent_scope.children.append(child)
+        self.scopes[id(node)] = child
+
+        # The first iterable is evaluated in the enclosing scope.  Everything
+        # evaluated inside the comprehension (the element/key/value, later
+        # iterables, and filters) belongs to the comprehension scope.
+        finder = _DirectScopeCollector()
+        if isinstance(node, ast.DictComp):
+            finder.visit(node.key)
+            finder.visit(node.value)
+        else:
+            finder.visit(node.elt)
+        for index, generator in enumerate(node.generators):
+            finder.visit(generator.target)
+            if index > 0:
+                finder.visit(generator.iter)
+            for condition in generator.ifs:
+                finder.visit(condition)
+        self._build_found_children(finder, child)
+
     def _has_enclosing_local(self, scope: ScopeInfo, name: str) -> bool:
         ancestor = scope.parent
         while ancestor is not None and ancestor.kind == "function":
@@ -724,8 +947,26 @@ class _ScopeAnalyzer:
 
     def _finish(self, scope: ScopeInfo) -> None:
         ref_collector = _RefCollector()
-        for statement in scope.node.body:  # type: ignore[attr-defined]
-            ref_collector.visit(statement)
+        node = scope.node
+        if isinstance(node, ast.Lambda):
+            ref_collector.visit(node.body)
+        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp)):
+            if isinstance(node, ast.DictComp):
+                ref_collector.visit(node.key)
+                ref_collector.visit(node.value)
+            else:
+                ref_collector.visit(node.elt)
+            for index, generator in enumerate(node.generators):
+                # Attribute/subscript targets (for example ``for box[0] in``)
+                # evaluate names inside the comprehension scope.
+                ref_collector.visit(generator.target)
+                if index > 0:
+                    ref_collector.visit(generator.iter)
+                for condition in generator.ifs:
+                    ref_collector.visit(condition)
+        else:
+            for statement in node.body:  # type: ignore[attr-defined]
+                ref_collector.visit(statement)
         scope.refs = ref_collector.refs
 
         for name in sorted(scope.nonlocals):

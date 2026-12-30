@@ -3,8 +3,144 @@
 All notable changes to AkuuPy are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and release numbers use
 [Semantic Versioning](https://semver.org/). Earlier release dates were not
-recorded in this repository; dates are recorded for the 0.3.0 and 0.4.0
-releases.
+recorded in this repository; dates are recorded for releases from 0.3.0
+through 0.6.0.
+
+## [0.6.0] - 2026-12-30
+
+AkuuPy 0.6.0 ("Language Conformance") was released on 2026-12-30 as a
+backward-compatible language and library refinement of 0.5.0. The verified
+source archive `AkuuPy-0.6.0.tar.gz` is attached to the `v0.6.0` GitHub
+Release. AkuuPy 0.6.0 is distributed under the MIT License (Copyright (c) 2026
+Akuu Developer). It preserves the translator → allowlist validator/scope
+analyzer → custom tree-walk interpreter pipeline, the 21 keywords, 25-name
+builtin whitelist, six exact-type method allowlists, 31 built-in exception
+classes, read-only stdlib namespaces, module-root confinement, CLI commands and
+flags, execution limits, and security boundary. It adds **no filesystem or
+network capability** and **no third-party runtime dependency**.
+
+### Added
+
+- **E1 — Exception causes and semantic conformance:**
+  - `tuur_qalad NewError(...) from cause` now stores and renders cause chains.
+    A cause may be an exception class (instantiated with no arguments), an
+    exception instance, or `None` (`from None` clears the cause); any other
+    value raises catchable `TypeError`. Uncaught `AkuuRuntimeError.format()`
+    appends recursive `Khaladka asalka ah (direct cause):` blocks;
+    `Diagnostic.to_dict()` includes `"cause"` only when a cause exists.
+    Rendered/attached chains are capped at 31 links with cycle protection.
+  - Bare `tuur_qalad` inside `ugu_dambayn` now re-raises the pending exception
+    (including for pending `return`/`break`/`continue`), matching Python;
+    with no active exception it raises catchable `RuntimeError`. Uncatchable
+    boundary errors and static errors are never swallowed or replaced by
+    `finally`.
+  - Multi-line lambda and comprehension errors refine frame/column to the
+    actual failing sub-expression while loop traceback-line behavior is
+    preserved. CLI cause rendering remains controlled and never prints a host
+    Python traceback.
+- **E2 — Safe comprehensions:** list, set, and dict comprehensions with
+  multiple `for` clauses, `if` filters, unpacking targets, nested
+  comprehensions, and Python-like lexical scope. Loop variables do not leak;
+  the first iterable is evaluated in the enclosing scope; class-body scoping
+  matches Python (`NameError` for class-local names inside the comprehension
+  body). Every AST node is validated, each iteration/filter charges steps,
+  `max_sequence_length` bounds result containers, recursion/step limits apply,
+  failures are atomic, and generator expressions and walrus filters remain
+  rejected statically.
+- **E3 — Lambda expressions:** Python-compatible `lambda` with positional-only,
+  default, `*args`, keyword-only, and `**kwargs` parameters. Lambdas are
+  interpreter-owned `LambdaFunction` values using the existing argument
+  binder, closure environment, frame/recursion/step accounting, and callable
+  validation. They work as `key=` callbacks and class/method attributes,
+  support late binding and recursion, and never expose or call raw host
+  functions. The 21-keyword registry is unchanged; decorators, annotations,
+  async lambdas, walrus, `yield`, and generator expressions remain rejected.
+- **E4 — `stdlib.xisaab` additions (nine functions; 31 exports total):**
+  `isclose(a, b, *, rel_tol=1e-09, abs_tol=0.0)`, `trunc(x)`, `gcd(a, b)`,
+  `lcm(a, b)`, `hypot(x, y)`, `factorial(n)`, `comb(n, k)`, `perm(n, k)`, and
+  `fsum(values)`. Exact `int`/`float` validation rejects `bool`; errors are
+  controlled and sanitized (`TypeError`/`ValueError`/`OverflowError`);
+  integer-size limits are checked on inputs, pre-estimated results, and actual
+  results; `factorial`/`comb`/`perm` charge estimated bit cost to `max_steps`
+  and reject oversized work before calling host functions; `fsum` iterates
+  controlled values with element type checks, step charging, and
+  `max_sequence_length`. Existing 22 exports are backward compatible and
+  `stdlib.waqti`/`stdlib.json` are unchanged.
+- **E5 — Engineering and release quality:** `.github/workflows/ci.yml` CI
+  matrix (Python 3.12/3.13/3.14 on Ubuntu, Windows, and macOS; full tests,
+  examples, archive build/verification, benchmark smoke);
+  `tools/benchmarks.py` (stdlib-only workloads compatible with 0.5.0);
+  `tools/verify_examples.py` (all examples checked, standalone examples run
+  through both CLI entries with identical stdout);
+  `tools/build_release.py` (deterministic archive from tracked files);
+  `tools/verify_release.py` (structure, tracked parity, clean extraction, full
+  tests, examples, CLI/version checks, SHA-256); and
+  `docs/RELEASE_CHECKLIST.md`.
+- **Examples:** `examples/comprehensions.ak`, `examples/lambdas.ak`,
+  `examples/error_causes.ak`; `examples/stdlib/math.ak` extended with the nine
+  new math functions.
+- **Tests:** `tests/test_v06_features.py` adds **54 test methods** covering
+  E1–E4, local module integration of the new syntax/cause frames,
+  version/registry contracts, and quality-gate assets. The complete
+  suite is **525 tests** (15 translator, 56 interpreter, 43 CLI, 99 0.2.0,
+  96 0.3.0, 50 0.4.0, 112 0.5.0, 54 0.6.0), all passing locally with zero
+  failures/errors/skips on Windows 11 CPython 3.14.2.
+- **Documentation:** README updated with 0.6.0 release notes, language
+  reference (lambdas/comprehensions/causes), all nine math APIs and resource
+  rules, examples, architecture, security/limitations, quality tools, tests,
+  and project layout. `SECURITY.md`, `CONTRIBUTING.md`,
+  `docs/RELEASE_CHECKLIST.md`, and
+  `docs/roadmap/AkuuPy-0.6.0-PLAN.md` updated for 0.6.0. `requirements.txt`
+  remains comment-only (no new dependency).
+
+### Changed
+
+- `AKUUPY_VERSION`, `akuupy.__version__`, `python main.py --version`, and
+  `python -m akuupy --version` report `0.6.0`; unsupported-feature hints
+  reference `AkuuPy 0.6.0` and `Language supported in 0.6`.
+- Obsolete version assertions and exact stdlib export-set assertions were
+  updated for 0.6.0. Four 0.2.0 test cases that explicitly expected `lambda`
+  and comprehensions to be rejected were updated to assert the now-supported
+  controlled behavior; generator expressions remain a rejected-feature test.
+  No security test was weakened, and no test was deleted or skipped.
+- Internal exception signal/instance metadata now carries optional
+  interpreter-owned frames and explicit cause links; these are not exposed as
+  public `.ak` attributes and dunder/private access remains blocked.
+
+### Security
+
+- No filesystem, network, subprocess, environment, dynamic import, or host
+  reflection capability was added. `stdlib.fayl`, `stdlib.http`,
+  `json.read`/`json.write`, `FilePolicy`, and filesystem/network/policy/clock
+  CLI flags remain absent in every form; unknown/deferred `stdlib.*` imports
+  still raise catchable `ModuleNotFoundError` and never fall back to local
+  files.
+- New language features are interpreter-owned values validated by the same
+  AST allowlist/scope checks and bounded by the same step, recursion, sequence,
+  and integer limits. Lambda/comprehension callables cannot escape as host
+  objects; private/dunder attribute access and unsupported forms remain
+  rejected statically.
+- New `xisaab` adapters catch and sanitize host exceptions; no new function
+  raises `SecurityError`; `ExecutionLimitError` remains uncatchable. Large
+  combinatorics are rejected by bit/step pre-checks before host CPU/allocation.
+- Explicitly deferred remains deferred: generators/`yield`, async/await,
+  `with`, decorators, metaclasses, descriptors, broad dunder dispatch, dynamic
+  imports, host reflection, `eval`/`exec`, timezone databases, statistics
+  helpers, and PyPI packaging.
+
+### Verification
+
+- Local release host: Windows 11, CPython 3.14.2. Full test suite: 525 passed,
+  0 failed, 0 errors, 0 skipped. Examples: 20 files checked; 19 standalone
+  runnable examples executed through both CLI entries with byte-identical
+  stdout.
+- CI matrix is defined for Python 3.12/3.13/3.14 on Ubuntu, Windows, and
+  macOS. Only platforms with completed actual CI runs are claimed as verified;
+  0.6.0 local verification was performed on Windows/CPython 3.14.2.
+- Benchmarks (`tools/benchmarks.py --repeats 5`) compare 0.6.0 against an
+  extracted `v0.5.0` tree; measured results are recorded in
+  `docs/roadmap/AkuuPy-0.6.0-PLAN.md` and the release report. Shared-host
+  timings are noisy and shared workloads show no intentional semantic change.
 
 ## [0.5.0] - 2026-12-30
 

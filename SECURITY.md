@@ -11,13 +11,14 @@ boundary and known limitations are documented in the README sections
 
 | Version | Security support |
 | --- | --- |
-| 0.5.x | Current release line (0.5.0 was released on 2026-12-30); security fixes target this line. |
-| 0.4.x | Previous release line; upgrade to 0.5.x. |
-| 0.3.x | Earlier release line; upgrade to 0.5.x. |
-| Earlier than 0.3 | Not supported for security fixes. Upgrade to 0.5.x. |
+| 0.6.x | Current release line (0.6.0 was released on 2026-12-30); security fixes target this line. |
+| 0.5.x | Previous release line; upgrade to 0.6.x. |
+| 0.4.x | Earlier release line; upgrade to 0.6.x. |
+| 0.3.x | Earlier release line; upgrade to 0.6.x. |
+| Earlier than 0.3 | Not supported for security fixes. Upgrade to 0.6.x. |
 
-Always reproduce security issues against the latest available 0.5.x source
-(or the 0.4.x source when verifying whether an issue predates 0.5.0).
+Always reproduce security issues against the latest available 0.6.x source
+(or an older tag when verifying whether an issue predates 0.6.0).
 
 ## Reporting a vulnerability
 
@@ -71,7 +72,22 @@ test.
     or making a host `trace_hook` reachable from `.ak` code;
   - cross-run state leakage through shared interpreter objects when reusing an
     `Interpreter`, including leaking stdlib namespaces or policy state.
-- Escaping or bypassing the 0.5.0 standard-library boundary:
+- Escaping the 0.6.0 lambda/comprehension boundary:
+  - obtaining a raw host Python function, callable, iterator, or frame through
+    a `lambda` or comprehension;
+  - bypassing AST validation, scope analysis, no-leakage scoping, step
+    charging, `max_sequence_length`, recursion/step limits, or atomic failure
+    for comprehensions;
+  - leaking loop variables into enclosing scopes or triggering unbounded
+    allocation from a comprehension/lambda;
+  - bypassing rejection of generator expressions, walrus, `yield`, async,
+    decorators, annotations, or private/dunder attribute access inside
+    lambda/comprehension syntax;
+  - exposing raw host exception text or host traceback objects through
+    `raise ... from` chains, or making `AkuuInstance` cause/frame metadata
+    reachable from `.ak` code.
+- Escaping or bypassing the stdlib boundary (0.5.0 leaves plus 0.6.0
+  `xisaab` additions):
   - importing `stdlib`, `stdlib.fayl`, `stdlib.http`, or any unknown/deferred
     `stdlib.*` name in a way that falls back to local files, returns a host
     module/object, or raises `SecurityError` instead of the documented catchable
@@ -92,8 +108,13 @@ test.
     value (for example via escaping, indentation, or integer formatting);
   - bypassing the 64-code-point time input cap, 256-code-point format-pattern
     cap, formatted-output bound, or clock-result contract sanitization;
+  - bypassing exact-type/bool rejection, integer input/result bit checks,
+    pre-host bit/step estimation, fsum iterable/step/sequence bounds, or
+    host-exception sanitization in the nine 0.6.0 `stdlib.xisaab` functions
+    (`isclose`, `trunc`, `gcd`, `lcm`, `hypot`, `factorial`, `comb`, `perm`,
+    `fsum`);
   - reaching filesystem or network capabilities through stdlib, CLI, or example
-    code; 0.5.0 ships none.
+    code; 0.6.0 ships none.
 - A defect in the documented guarantees that makes a `.ak` program gain a host
   capability the README says it does not have.
 - Security-relevant crashes or unbounded recursion in the translator, validator,
@@ -102,7 +123,7 @@ test.
 
 ### Out of scope
 
-- **AkuuPy is not an OS sandbox, and 0.5.0 adds no filesystem or network
+- **AkuuPy is not an OS sandbox, and 0.6.0 adds no filesystem or network
   sandbox.** Running untrusted code without OS-level process, container, CPU,
   memory, filesystem, or network isolation is outside this policy. Known
   resource-exhaustion and host-call limitations are listed in the README.
@@ -120,13 +141,14 @@ test.
   and stringify, regex-free ISO parsing, and host math/`datetime` calls are not
   preemptible by `max_steps`, and AkuuPy provides no built-in timeout or
   signal-handling mechanism.
-- Missing full-Python features (`lambda`, generators, `with`, decorators,
-  metaclasses, custom dunder dispatch, `from ... import`, host standard library,
-  etc.), explicitly deferred 0.5.0 functionality (`stdlib.fayl`, `stdlib.http`,
-  `json.read`/`json.write`, `FilePolicy`, filesystem/network/JSON-policy/clock
-  CLI flags, fractional seconds, named timezone databases, etc.),
-  undocumented syntax preferences, and cosmetic message differences that do
-  not affect the boundary.
+- Missing full-Python features (generators/`yield`, `with`, decorators,
+  annotations, async/await, metaclasses, descriptors, broad custom dunder
+  dispatch, `from ... import`, host standard library, etc.), explicitly
+  deferred functionality (`stdlib.fayl`, `stdlib.http`, `json.read`/
+  `json.write`, `FilePolicy`, filesystem/network/JSON-policy/clock CLI flags,
+  fractional seconds, named timezone databases, statistics helpers, PyPI
+  packaging, etc.), undocumented syntax preferences, and cosmetic message
+  differences that do not affect the boundary.
 - Ordinary functional bugs without a security impact; report those with the bug
   issue template.
 - Vulnerabilities in Python itself or in the host operating system.
@@ -197,14 +219,22 @@ test.
   stdlib reuses these limits plus fixed time caps (64-code-point input,
   256-code-point pattern) and `JsonPolicy` bounds.
 
-## Zero added filesystem or network capability in 0.5.0
+## Zero added filesystem or network capability in 0.6.0
 
-AkuuPy 0.5.0 ships **only** `stdlib.xisaab`, `stdlib.waqti`, and pure in-memory
-`stdlib.json`. The following are deferred entirely and are absent in every
-partial or experimental form: `stdlib.fayl`, `stdlib.http`, `json.read`,
-`json.write`, `FilePolicy`, `_paths.py`/`_io.py`, and filesystem, network,
-JSON-policy, or clock CLI flags. There is no filesystem sandbox claim; the
-default stdlib and CLI open no stdlib files and perform no network I/O.
+AkuuPy 0.6.0 ships **only** `stdlib.xisaab` (31 pure-math exports, including
+nine additions in 0.6.0), `stdlib.waqti`, and pure in-memory `stdlib.json`.
+The following are deferred entirely and are absent in every partial or
+experimental form: `stdlib.fayl`, `stdlib.http`, `json.read`, `json.write`,
+`FilePolicy`, `_paths.py`/`_io.py`, and filesystem, network, JSON-policy, or
+clock CLI flags. There is no filesystem sandbox claim; the default stdlib and
+CLI open no stdlib files and perform no network I/O.
+
+0.6.0 language additions (`lambda`, list/set/dict comprehensions, exception
+cause chains) introduce no host capability: lambdas and comprehension results
+are interpreter-owned, all AST nodes/scope rules are validated, loop variables
+do not leak, and step/recursion/sequence/integer limits still apply. Uncaught
+cause chains render only controlled messages/source frames, capped at 31
+links with cycle protection, and never include host tracebacks.
 
 ## Secure use guidance
 
@@ -221,9 +251,12 @@ default stdlib and CLI open no stdlib files and perform no network I/O.
   memory cost, and do not treat them as an OS memory quota.
 - Keep `ExecutionLimits` tightened for public or embedded execution; do not
   raise them without understanding the memory and host-call cost.
-- Use the latest available source (0.5.x, or 0.4.x when reproducing an issue
-  that predates 0.5.0) and run the test suite, including the security/limit
-  tests in `tests/test_v03_features.py`, `tests/test_v04_features.py`, and
-  `tests/test_v05_features.py`, after local changes.
+- Use the latest available source (0.6.x, or an older tag when reproducing an
+  issue that predates 0.6.0) and run the test suite, including the security/
+  limit tests in `tests/test_v03_features.py`, `tests/test_v04_features.py`,
+  `tests/test_v05_features.py`, and `tests/test_v06_features.py`, after local
+  changes. `python tools/verify_examples.py`, `tools/verify_release.py`, and
+  the CI matrix in `.github/workflows/ci.yml` provide additional regression
+  gates.
 - AkuuPy has no third-party runtime dependencies, which keeps the supply chain
   limited to Python and the standard library.

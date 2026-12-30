@@ -1,4 +1,4 @@
-# AkuuPy 0.5.0
+# AkuuPy 0.6.0
 
 **AkuuPy** is a Somali/English mixed programming language toolchain built on
 Python. You write `.ak` source files that mix Somali keywords (`daabac`,
@@ -35,27 +35,31 @@ haddii_qalad_dhaco Exception as e:
 Mimi wuu hadlayaa (miyaw)
 ```
 
-AkuuPy **0.5.0** ("Standard Library") is a backward-compatible expansion of
-0.4.0. It adds three approved standard-library leaves — `stdlib.xisaab`
-(mathematics), `stdlib.waqti` (ISO-8601 date/time), and pure in-memory
-`stdlib.json` (strict parse and bounded stringify) — plus host-side
-`JsonPolicy`/`StdlibPolicy` configuration. It adds **no filesystem or network
-capability**: `stdlib.fayl`, `stdlib.http`, `json.read`/`json.write`,
-`FilePolicy`, and filesystem, network, JSON-policy, or clock CLI flags are
-deferred and unavailable. The 0.4.0 language, 21 keywords, 25-name builtin
-whitelist, six-type method allowlist, 31 exception classes, resource limits,
-developer tools, and security boundary are preserved.
+AkuuPy **0.6.0** ("Language Conformance") is a backward-compatible language
+and library refinement of 0.5.0. It adds exception-cause chaining and correct
+bare re-raise in `finally`, safe list/set/dict comprehensions, interpreter-owned
+`lambda` expressions, nine new `stdlib.xisaab` functions (`isclose`, `trunc`,
+`gcd`, `lcm`, `hypot`, `factorial`, `comb`, `perm`, `fsum`), and the release
+quality gates (GitHub Actions CI, benchmarks, release checklist, deterministic
+archive builder and verifier). It adds **no filesystem or network capability**
+and preserves the 21 keywords, 25-name builtin whitelist, six-type method
+allowlist, 31 exception classes, existing stdlib surfaces, resource limits,
+developer tools, and security boundary. Generator expressions,
+`yield`, `async`/`await`, `with`, decorators, annotations, dynamic imports,
+host reflection, `eval`/`exec`, filesystem/network APIs, timezone databases,
+and PyPI packaging remain unavailable.
 
 ---
 
 ## Contents
 
+- [Release notes (0.6.0)](#release-notes-060)
 - [Release notes (0.5.0)](#release-notes-050)
 - [Release notes (0.4.0)](#release-notes-040)
 - [Release notes (0.3.0)](#release-notes-030)
 - [Quick start](#quick-start)
 - [Keywords](#keywords)
-- [Language supported in 0.5](#language-supported-in-05)
+- [Language supported in 0.6](#language-supported-in-06)
 - [Collections, strings, and functions](#collections-strings-and-functions)
 - [Classes, objects, and inheritance](#classes-objects-and-inheritance)
 - [Exceptions and custom errors](#exceptions-and-custom-errors)
@@ -72,6 +76,125 @@ developer tools, and security boundary are preserved.
 - [Extending AkuuPy](#extending-akuupy)
 - [Project layout](#project-layout)
 - [Project documents](#project-documents)
+
+---
+
+## Release notes (0.6.0)
+
+AkuuPy **0.6.0** ("Language Conformance") was released on **2026-12-30** as a
+backward-compatible expansion of 0.5.0. It preserves the translator → allowlist
+validator/scope analyzer → custom tree-walk interpreter pipeline, the 21
+keywords, 25-name builtin whitelist, 31 built-in exception classes, exact-type
+method allowlists, read-only stdlib modules, module-root confinement, CLI
+commands/flags, and resource limits. No third-party runtime dependency was
+added.
+
+### Added
+
+- **E1 — Exception causes and semantic conformance:**
+  - `tuur_qalad NewError("sare") from cause` now stores and renders an explicit
+    cause chain (class, instance, or `None`; other values raise catchable
+    `TypeError`). Uncaught `AkuuRuntimeError` output appends
+    `Khaladka asalka ah (direct cause):` blocks recursively, and
+    `Diagnostic.to_dict()` includes an optional `"cause"` object only when a
+    cause exists. Chains are bounded to 31 rendered links with cycle
+    protection; raw host exceptions/tracebacks are never exposed.
+  - Bare `tuur_qalad` inside an active handler keeps the active exception and
+    its original frames. Bare `tuur_qalad` directly inside `ugu_dambayn` now
+    re-raises the pending exception (including after `return`/`break`/`continue`
+    control flow is pending), matching Python; with no active exception it
+    raises catchable `RuntimeError`. Uncatchable boundary errors
+    (`SecurityError`/`ExecutionLimitError`/static errors) are never swallowed
+    or replaced by `finally`.
+  - Multi-line lambda and comprehension expressions refine frame line/column
+    to the failing sub-expression while preserving existing loop traceback
+    line semantics.
+- **E2 — Safe comprehensions:** list `[expr for ...]`, set `{expr for ...}`,
+  and dict `{key: value for ...}` comprehensions with multiple `for` clauses,
+  conditional filters, tuple/list unpacking targets, nested comprehensions,
+  and Python-like lexical scope (no loop-variable leakage; the first iterable
+  is evaluated in the enclosing scope; class-body scoping matches Python).
+  Every AST node is validated; unsupported generator expressions and walrus
+  filters remain rejected. Iterations charge interpreter steps,
+  `max_sequence_length` bounds result growth, `max_steps`/`max_recursion_depth`
+  are enforced, and failed comprehensions do not bind a partial result.
+- **E3 — Lambda expressions:** Python-compatible `lambda` with positional-only,
+  defaults, `*args`, keyword-only, and `**kwargs` parameters. Lambdas are
+  interpreter-owned `LambdaFunction` values (never host functions), use the
+  existing call/binding path, support closures, late binding, recursion,
+  callbacks (`sorted`/`min`/`max`/`list.sort(key=...)`), and method binding.
+  The 21-keyword registry is unchanged; decorators, annotations, async
+  lambdas, walrus, `yield`, and generator expressions remain rejected.
+- **E4 — `stdlib.xisaab` additions:** exactly nine new exports — `isclose`,
+  `trunc`, `gcd`, `lcm`, `hypot`, `factorial`, `comb`, `perm`, and `fsum` —
+  for 31 exports total. Exact `int`/`float` validation with `bool` rejection,
+  keyword-only `isclose` tolerances, controlled domain/overflow/type errors
+  with sanitized host failures, integer-bit checks, and combinatorial
+  pre-estimation/step charging before host work. `stdlib.waqti` and
+  `stdlib.json` surfaces are unchanged.
+- **E5 — Release engineering:** `.github/workflows/ci.yml` (Python
+  3.12/3.13/3.14 matrix on Ubuntu, Windows, and macOS running tests, examples,
+  archive build/verification, and benchmark smoke); `tools/benchmarks.py`;
+  `tools/verify_examples.py`; `tools/build_release.py` (deterministic archive
+  from tracked files); `tools/verify_release.py` (structure, tracked-file
+  parity, clean extraction, full tests, examples, CLI/version checks, SHA-256);
+  and `docs/RELEASE_CHECKLIST.md`.
+- **Tests:** `tests/test_v06_features.py` adds **54 test methods** covering
+  E1–E4, local module integration of lambdas/comprehensions/cause frames, and
+  0.6.0 contract/quality-gate assertions. The complete suite is
+  **525 tests** (15 translator, 56 interpreter, 43 CLI, 99 0.2.0, 96 0.3.0,
+  50 0.4.0, 112 0.5.0, 54 0.6.0), zero failures/errors/skips locally.
+- **Examples:** new `examples/comprehensions.ak`, `examples/lambdas.ak`, and
+  `examples/error_causes.ak`; `examples/stdlib/math.ak` demonstrates the nine
+  new functions. All **20** `.ak` files pass `check`; all **19** standalone
+  runnable programs pass through both CLI entries with identical stdout.
+
+### Changed
+
+- `AKUUPY_VERSION`, `akuupy.__version__`, both CLI `--version` outputs, and
+  unsupported-feature hints report `0.6.0` (`AkuuPy 0.6.0`,
+  `Language supported in 0.6`).
+- Obsolete 0.2.0 tests that asserted lambda/comprehension rejection were
+  updated to assert the now-supported controlled behavior, and a small number
+  of obsolete version/export-set assertions were updated for 0.6.0. No old
+  test was deleted, skipped, or weakened; all security-boundary tests remain.
+- `AkuuInstance` now retains optional interpreter-owned exception frame/cause
+  metadata (`_frames`, `_cause`); these remain internal and unreachable as
+  public attributes from `.ak` code (dunder/private access stays blocked).
+
+### Security and deferred scope
+
+- **No filesystem or network capability** was added. `stdlib.fayl`,
+  `stdlib.http`, `json.read`/`json.write`, `FilePolicy`, and
+  filesystem/network/policy/clock CLI flags remain absent; unknown/deferred
+  `stdlib.*` imports raise catchable `ModuleNotFoundError`.
+- Comprehensions and lambdas do not bypass AST validation, scope analysis,
+  step/recursion/sequence/integer limits, exact-type method allowlists, or
+  read-only module rules. They introduce no host callable/module exposure,
+  no new builtins, no new keywords, no new exception classes, and no change to
+  `SecurityError`/`ExecutionLimitError` uncatchability.
+- New `xisaab` functions return only controlled primitives and raise only
+  controlled `TypeError`/`ValueError`/`OverflowError` (catchable) or
+  `ExecutionLimitError` (uncatchable); host exception text is not exposed.
+- Explicitly remains deferred: `yield`/generators, `async`/`await`, `with`,
+  decorators, metaclasses, descriptors, broad dunder dispatch, dynamic
+  imports, host reflection, `eval`/`exec`, timezone databases, statistics
+  helpers, and PyPI packaging.
+
+### Verification
+
+- Local release host: **Windows 11, CPython 3.14.2**. Full local suite:
+  **525 tests passed**, zero failures/errors/skips. Examples: 20 checked,
+  19 runnable through both CLI entries with identical stdout. Archive
+  verification and benchmarks are recorded in the release report and
+  `docs/roadmap/AkuuPy-0.6.0-PLAN.md`.
+- CI is configured for Python 3.12, 3.13, and 3.14 on `ubuntu-latest`,
+  `windows-latest`, and `macos-latest`; only platforms with actual completed
+  CI runs are claimed as verified. Local verification in this repository was
+  on Windows/CPython 3.14.2.
+- Benchmarks compare the 0.6.0 worktree against the extracted 0.5.0 tag using
+  `tools/benchmarks.py`; results are noisy on shared hardware and are reported
+  as observed rather than as hard guarantees (see the roadmap plan).
 
 ---
 
@@ -402,13 +525,13 @@ analysis, and AST evaluation remain custom and sandboxed; no host `eval`,
 
 ### Installation
 
-AkuuPy 0.5.0 was released on 2026-12-30 as source under the `v0.5.0` tag. The
-source archive `AkuuPy-0.5.0.tar.gz` is attached to the GitHub Release. AkuuPy
-is not published on PyPI and has no build step. The earlier `v0.4.0` and
-`v0.3.0` releases and their source archives remain available.
+AkuuPy 0.6.0 was released on 2026-12-30 as source under the `v0.6.0` tag. The
+source archive `AkuuPy-0.6.0.tar.gz` is attached to the GitHub Release. AkuuPy
+is not published on PyPI and has no build step. Earlier `v0.5.0`, `v0.4.0`,
+and `v0.3.0` releases and source archives remain available.
 
-1. Extract the release's `AkuuPy-0.5.0.tar.gz` archive (or use the `v0.5.0`
-   source checkout). Open a terminal in the `AkuuPy-0.5.0` project root.
+1. Extract the release's `AkuuPy-0.6.0.tar.gz` archive (or use the `v0.6.0`
+   source checkout). Open a terminal in the `AkuuPy-0.6.0` project root.
 2. Install **Python 3.12 or newer**. Check it with `python --version` (on
    Windows, `py -3.12 --version` also works if you use the Python launcher).
    AkuuPy uses only the Python standard library; `requirements.txt` contains no
@@ -426,8 +549,8 @@ is not published on PyPI and has no build step. The earlier `v0.4.0` and
 4. Verify the checkout and interpreter:
 
    ```bash
-   python main.py --version                   # akuupy 0.5.0
-   python -m unittest discover -s tests -t .  # 471 tests
+   python main.py --version                   # akuupy 0.6.0
+   python -m unittest discover -s tests -t .  # 525 tests
    ```
 
 `python -m pip install -r requirements.txt` is safe but optional: the file
@@ -600,7 +723,7 @@ harness, or notebook) instead of reading from `stdin`.
 
 ## Keywords
 
-These are the **21 keywords** in AkuuPy 0.5.0. Only **exact `NAME` tokens** are
+These are the **21 keywords** in AkuuPy 0.6.0. Only **exact `NAME` tokens** are
 translated; the registry lives in `akuupy/keywords.py`.
 
 | AkuuPy | Python | Category | Example |
@@ -656,17 +779,25 @@ translated; the registry lives in `akuupy/keywords.py`.
 
 ---
 
-## Language supported in 0.5
+## Language supported in 0.6
 
 AkuuPy accepts a deliberately restricted subset of Python syntax and executes it
 with its own evaluator.
 
 ### Supported
 
-- **Literals:** integers, floats, strings (single/double/triple quoted, raw
-  strings, f-strings with conversions and format specs), `Run`/`Been`/`True`/
-  `False`, `None`, list `[...]`, tuple `(...)`, dict `{k: v}`, set `{a, b}`.
-  Starred unpacking works in list/tuple/set/dict displays and calls.
+- **Literals and comprehensions:** integers, floats, strings
+  (single/double/triple quoted, raw strings, f-strings with conversions and
+  format specs), `Run`/`Been`/`True`/`False`, `None`, list `[...]`,
+  tuple `(...)`, dict `{k: v}`, set `{a, b}`. Starred unpacking works in
+  list/tuple/set/dict displays and calls. List `[expr for ...]`, set
+  `{expr for ...}`, and dict `{key: value for ...}` comprehensions support
+  multiple `for` clauses, `if` filters, unpacking targets, and nested
+  comprehensions with Python-like lexical scope and no loop-variable leakage.
+- **Lambda expressions:** `lambda params: expression` with positional-only,
+  defaults, `*args`, keyword-only, and `**kwargs` parameters. Lambdas are
+  interpreter-owned callables using the normal function call/closure path;
+  they work as `key=` callbacks, in classes/methods, and recursively.
 - **Operators:** `+ - * / // % **`, `<< >> & | ^`, unary `+ - ~`, `ma`/`not`,
   `iyo`/`and`, `ama`/`or` (short-circuiting), comparisons
   `== != < <= > >= is is not in not in` (including chained comparisons),
@@ -726,14 +857,14 @@ Notes and intentional differences from full Python:
 - `int`/`float`/`str`/`bool` validate their positional argument counts with
   the Somali arity message, then forward to the corresponding safe Python
   builtin; host errors are wrapped as AkuuPy errors.
-- **Added per interpreter in 0.3.0 (unchanged in 0.4.0 and 0.5.0), outside `BUILTIN_NAMES`:**
+- **Added per interpreter in 0.3.0 (unchanged in 0.4.0, 0.5.0, and 0.6.0), outside `BUILTIN_NAMES`:**
   - `super` — the controlled superclass proxy helper;
   - 31 built-in exception classes — from `BaseException` and `Exception` down
     to `ValueError`, `TypeError`, `ImportError`, `LookupError`, etc. (see
     [Built-in exception hierarchy](#built-in-exception-hierarchy)).
-- **Standard library (new in 0.5.0):** `soo_geli stdlib.xisaab`,
-  `soo_geli stdlib.waqti`, and `soo_geli stdlib.json` load read-only virtual
-  namespaces. They add no builtin names to `BUILTIN_NAMES` and no `.ak`
+- **Standard library (introduced in 0.5.0; `xisaab` extended in 0.6.0):**
+  `soo_geli stdlib.xisaab`, `soo_geli stdlib.waqti`, and
+  `soo_geli stdlib.json` load read-only virtual namespaces. They add no builtin names to `BUILTIN_NAMES` and no `.ak`
   names unless imported. `soo_geli stdlib` alone and unknown/deferred
   `stdlib.*` names raise catchable `ModuleNotFoundError` at run time.
 - `eval`, `exec`, `compile`, `open`, `getattr`, `setattr`, `hasattr`,
@@ -781,7 +912,7 @@ The validator rejects these before execution begins, with
 
 - `from ... import` (all forms), `import *`, relative imports (`from . import`),
   and module paths that are not dot-separated identifiers.
-- `lambda`, list/set/dict comprehensions, generator expressions.
+- Generator expressions `(x for x in ...)`; `yield` and `yield from`.
 - `with`, `match`/`case`, walrus operator `:=`, matrix multiplication `@`.
 - `async`/`await`, `async for`/`async with`, `yield`/`yield from`.
 - decorators, type annotations, type comments, type parameters, type aliases.
@@ -1211,14 +1342,22 @@ Rules and behavior:
 - A bare `tuur_qalad` inside or called from an active `except` handler re-raises
   the active exception and preserves its original raise location/traceback.
   With no active exception it raises catchable `RuntimeError` (`Ma jiro khalad
-  firfircoon (active exception) oo dib loo tuuro.`). A bare re-raise directly in
-  `finally` after an uncaught exception is not treated as an active re-raise in
-  0.3.0 or 0.4.0.
+  firfircoon (active exception) oo dib loo tuuro.`).
+- In AkuuPy 0.6.0, a bare `tuur_qalad` directly inside `ugu_dambayn` re-raises
+  the pending exception while `finally` runs (after an uncaught exception or
+  pending `return`/`break`/`continue`), matching Python. If `finally` was
+  entered normally with no active exception, bare `tuur_qalad` raises the same
+  catchable `RuntimeError`. Uncatchable boundary errors
+  (`SecurityError`/`ExecutionLimitError`/static errors) cannot be swallowed or
+  replaced by a `finally` block. See `examples/error_causes.ak`.
 - `tuur_qalad NewError("x") from cause` accepts an exception class, exception
   instance, or `None` as the cause and validates that type with a catchable
-  `TypeError` otherwise. The cause is currently not stored or rendered as a
-  chained traceback; the raised exception and its traceback are still reported
-  normally.
+  `TypeError` otherwise (`from None` clears the cause). In 0.6.0 an uncaught
+  error with a cause renders `Khaladka asalka ah (direct cause):` blocks
+  recursively, and `Diagnostic.to_dict()` adds an optional `"cause"` object only
+  when present. Chains are bounded to 31 rendered links and cycles are cut
+  safely; interpreter-owned metadata is never exposed as a public `.ak`
+  attribute, and no host traceback object is returned.
 
 ### Built-in exception hierarchy
 
@@ -1472,8 +1611,10 @@ Isku dar 7 + 5: 12
 
 ## Standard library (`stdlib`)
 
-AkuuPy 0.5.0 adds **exactly three** standard-library leaves. They are pure
-in-memory modules with no filesystem or network capability. The `stdlib` root
+AkuuPy 0.5.0 added **exactly three** standard-library leaves; AkuuPy 0.6.0
+keeps that set of three leaves and extends only `stdlib.xisaab` with nine new
+functions. They are pure in-memory modules with no filesystem or network
+capability. The `stdlib` root
 namespace is reserved and virtual: it takes precedence over any local
 `stdlib.ak` or `stdlib/*` files and never falls back to path-based loading.
 Local modules such as `examples/modules/xisaab.ak` remain unaffected because
@@ -1585,6 +1726,18 @@ interpreter = Interpreter(stdlib_policy=policy)
 | `degrees(x)`, `radians(x)` | `float` | `nan` -> `nan`; `±inf` -> `±inf`; finite conversion, except a finite input that overflows to non-finite in `degrees` raises `OverflowError` rather than returning silent `inf`. |
 | `isfinite(x)`, `isnan(x)`, `isinf(x)` | `bool` | Exact `int` classified directly without float conversion (any `int` is finite: `True`, `False`, `False`); `float` classified per IEEE. |
 
+**Added in 0.6.0 (nine functions; `xisaab` now has 31 exports):**
+
+| Export | Kind / result | Behavior |
+| --- | --- | --- |
+| `isclose(a, b, *, rel_tol=1e-09, abs_tol=0.0)` | `bool` | Exact `int`/`float` operands (`bool` rejected) converted to binary64; tolerances must be exact non-bool numbers and nonnegative (`ValueError` otherwise); keyword-only tolerance arguments. Follows host `math.isclose` semantics: `inf` equals same-sign `inf`, `nan` never close, `a == b` short-circuits (including when a tolerance is `nan`). Host failures are sanitized. |
+| `trunc(x)` | `int` | Exact `int` returned unchanged after `max_integer_bits` validation; finite `float` truncated toward zero (`-0.0` -> `0`); `nan` -> `ValueError`; `±inf` -> `OverflowError`. Result is checked against `max_integer_bits` (`ExecutionLimitError`). |
+| `gcd(a, b)`, `lcm(a, b)` | `int` | Exact non-bool `int` operands only; negatives allowed (`gcd` nonnegative, `lcm` nonnegative). Both inputs and results are checked against `max_integer_bits`; `lcm(0, x) == 0`; results are exact and deterministic. |
+| `hypot(x, y)` | `float` | Exact `int`/`float` operands converted to binary64; follows host `math.hypot` IEEE/NaN/infinity semantics (`hypot(nan, inf)` is `inf`). Finite inputs whose result overflows binary64 -> `OverflowError`; huge int conversion overflow -> `OverflowError`. |
+| `factorial(n)` | `int` | Exact non-bool `int` `n >= 0` (`ValueError` for negatives). Input and estimated/result bit sizes are checked against `max_integer_bits` before host work; estimated bit cost is charged to `max_steps`. |
+| `comb(n, k)`, `perm(n, k)` | `int` | Exact non-bool nonnegative `int` arguments (`ValueError` otherwise); `k > n` returns `0`; `k == 0` returns `1`. Inputs, pre-estimated high/low result bit estimates, and actual result are checked against `max_integer_bits`; estimated bit cost is charged to `max_steps` **before** calling host `math.comb`/`math.perm`, so huge combinatorics are rejected without unbounded CPU/allocation. |
+| `fsum(values)` | `float` | Accepts the controlled iterables programs can build (`list`, `tuple`, `range`, `str` rejected elementwise, etc.); exact non-bool `int`/`float` elements only (bool/non-number -> `TypeError`). Iteration charges steps and enforces `max_sequence_length`; matches `math.fsum` precision (`[1e100, 1.0, -1e100]` -> `1.0`); mixed `+inf`/`-inf` -> `ValueError`; finite overflow -> `OverflowError`; huge int conversion overflow -> `OverflowError`; host failures are sanitized. |
+
 Shared math rules:
 
 - Accepted types are **exact `int` and exact `float`**; `bool` is explicitly
@@ -1600,12 +1753,17 @@ Shared math rules:
   `exp` overflow, `floor`/`ceil` of infinity, and non-finite results caused by
   finite inputs (except documented NaN propagation) -> catchable
   `OverflowError`. NaN propagates only where the table says so.
-- Only `floor`/`ceil` return integers, and both enforce
-  `limits.max_integer_bits` via the existing integer-size check -> uncatchable
-  `ExecutionLimitError` if exceeded.
+- `floor`/`ceil` (0.5.0) and `trunc`, `gcd`, `lcm`, `factorial`, `comb`,
+  `perm` (0.6.0) return integers and enforce `limits.max_integer_bits` via the
+  existing integer-size check -> uncatchable `ExecutionLimitError` if exceeded.
+  `factorial`/`comb`/`perm` reject obviously oversized results from conservative
+  bit estimates before invoking the host operation, and charge estimated CPU
+  work to `max_steps`.
 - Error messages are adapter-constructed and name the operation/reason; raw
   host exception text is not exposed. No `xisaab` function raises
-  `SecurityError`.
+  `SecurityError`. Any host exception raised by a new 0.6.0 adapter is caught
+  and sanitized into a controlled catchable error; `ExecutionLimitError`
+  remains uncatchable.
 - Powers remain the existing `**` operator with its limits; `abs`, `round`,
   `min`, `max`, `sum`, `int`, and `float` remain the existing builtins. No
   `pow`, random, statistics, complex, decimal, or vector APIs exist.
@@ -1618,6 +1776,8 @@ daabac(xisaab.floor(3.7))               # 3
 daabac(xisaab.log10(1000))              # 3.0
 daabac(xisaab.sin(xisaab.PI / 2))       # 1.0
 daabac(xisaab.degrees(xisaab.PI))       # 180.0
+daabac(xisaab.gcd(48, 18))              # 6
+daabac(xisaab.fsum([1e100, 1.0, -1e100]))  # 1.0
 ```
 
 ### `stdlib.waqti` — ISO-8601 date and time
@@ -1710,7 +1870,7 @@ Duration and range rules:
   offset for the same instant return `0`.
 - No months/years arithmetic, DST/timezone-database adjustment, fractional
   seconds, parsing of arbitrary formats, `sleep`, timers, deadlines, monotonic
-  clock, or duration objects exists in 0.5.0. `add` preserves the input's
+  clock, or duration objects exists in 0.6.0. `add` preserves the input's
   fixed numeric offset; date-only/naive inputs normalize to UTC.
 
 ```akuupy
@@ -1945,7 +2105,7 @@ and are not `.ak` runtime exceptions.
 
 ### Deferred standard-library functionality
 
-The following are **explicitly outside 0.5.0** and are not available in any
+The following are **explicitly outside 0.6.0** and are not available in any
 partial or experimental form. `soo_geli stdlib.fayl` and `soo_geli stdlib.http`
 (and aliases/submodule spellings) raise catchable `ModuleNotFoundError`, never
 `SecurityError` and never a local fallback.
@@ -1966,19 +2126,23 @@ partial or experimental form. `soo_geli stdlib.fayl` and `soo_geli stdlib.http`
 - **Time:** fractional seconds, calendar month/year arithmetic, named timezone
   database zones, locale-dependent names, arbitrary parsing formats,
   `sleep`/timers/deadlines, monotonic clock, duration objects.
-- **Math:** random/statistics, decimal/fractions, complex numbers,
-  arbitrary-precision math, factorial/combinatorics/gamma, vector/matrix math,
-  units. Powers stay on `**`; `abs`/`round` stay existing builtins.
+- **Math:** random/statistics (including `mean`/`median`), decimal/fractions,
+  complex numbers, arbitrary-precision math beyond checked integers, gamma and
+  other special functions, vector/matrix math, units. Powers stay on `**`;
+  `abs`/`round` stay existing builtins. The nine 0.6.0 additions
+  (`isclose`, `trunc`, `gcd`, `lcm`, `hypot`, `factorial`, `comb`, `perm`,
+  `fsum`) are the complete math expansion for this release.
 - **JSON:** file helpers and every filesystem-dependent operation,
   streaming/JSON Lines, custom encoders/decoders or object hooks, sort keys /
   custom `ensure_ascii` options, duplicate-key preservation, comments/trailing
   commas, YAML/TOML/CSV, binary data, JSON Patch/Path. Non-finite numbers,
   cycles, and integer digit caps above 4300 are unsupported.
 - **General:** process/environment access, host Python modules, dynamic
-  imports, reflection, `with`/context managers, async/await, new
-  keywords/builtins/method allowlist entries/exception classes, per-module
-  isolated capability domains, PyPI packaging/console entry points, and
-  third-party dependencies.
+  imports, reflection, `with`/context managers, `yield`/generator expressions,
+  async/await, decorators, metaclasses/descriptors, broad dunder dispatch,
+  new keywords/builtins/method allowlist entries/exception classes,
+  per-module isolated capability domains, PyPI packaging/console entry
+  points, and third-party dependencies.
 
 ---
 
@@ -1995,9 +2159,9 @@ python main.py <command> [options]        # or: python -m akuupy <command> [opti
 | `check FILE [FILE ...] [--json]` | Translate, parse, validate, and analyze one or more files without executing them or loading imports. Prints `Waa sax: FILE` for each passing file, or one JSON diagnostic document with `--json`. |
 | `keywords` | Print all 21 keywords with their Python equivalents, categories, and Somali descriptions. |
 
-Global options: `--version` prints `akuupy 0.5.0`; `-h`/`--help` prints usage.
+Global options: `--version` prints `akuupy 0.6.0`; `-h`/`--help` prints usage.
 
-AkuuPy 0.5.0 adds **no CLI options**. There are no `--file-root`,
+AkuuPy 0.6.0 adds **no CLI options**. There are no `--file-root`,
 `--allow-file`, `--allow-network`, JSON-policy, or clock flags. `run` uses
 only the existing options and can execute programs importing the three
 stdlib leaves; `check` and `translate` remain static-only (stdlib imports and
@@ -2048,7 +2212,7 @@ Exit codes:
 
 ```console
 $ python main.py --version
-akuupy 0.5.0
+akuupy 0.6.0
 
 $ python main.py run examples/classes.ak
 Amina: $100
@@ -2237,12 +2401,13 @@ read the hook, the interpreter frames, or any new builtin.
 
 ## Bundled examples
 
-All **17** `.ak` files pass `python main.py check`; the **16** standalone
+All **20** `.ak` files pass `python main.py check`; the **19** standalone
 runnable programs (everything except the helper module
 `examples/modules/xisaab.ak`) run with exit code 0 through both
-`python main.py run` and `python -m akuupy run`. `examples/hello.ak` reads one
-line from stdin; `examples/modules/main.ak` exercises local `.ak` imports
-(`xisaab.ak`) unchanged.
+`python main.py run` and `python -m akuupy run` with byte-identical stdout.
+`examples/hello.ak` reads one line from stdin (the verifier supplies `Akuu`);
+`examples/modules/main.ak` exercises local `.ak` imports (`xisaab.ak`)
+unchanged. Run `python tools/verify_examples.py` to reproduce all checks.
 
 | File | Shows | Run |
 | --- | --- | --- |
@@ -2260,7 +2425,10 @@ line from stdin; `examples/modules/main.ak` exercises local `.ak` imports
 | `examples/custom_errors.ak` | Custom exception hierarchy, custom `__init__`, `super().__init__`, custom attributes | `python main.py run examples/custom_errors.ak` |
 | `examples/modules/main.ak` | Importing a local `.ak` module, constants, functions, dotted lookup | `python main.py run examples/modules/main.ak` |
 | `examples/modules/xisaab.ak` | Helper module (`PI`, arithmetic and circle functions); checked directly, imported by `main.ak` | `python main.py check examples/modules/xisaab.ak` |
-| `examples/stdlib/math.ak` | `stdlib.xisaab` constants, roots, rounding, logs, trig, conversion, predicates (new in 0.5.0, pure computation) | `python main.py run examples/stdlib/math.ak` |
+| `examples/comprehensions.ak` | List/set/dict comprehensions, multiple `for` clauses and filters, nested comprehensions, no loop-variable leakage (new in 0.6.0) | `python main.py run examples/comprehensions.ak` |
+| `examples/lambdas.ak` | Lambdas, defaults, `sorted`/`sort` keys, closures, recursive lambda (new in 0.6.0) | `python main.py run examples/lambdas.ak` |
+| `examples/error_causes.ak` | Bare re-raise in `finally`, `from None`, finally override (new in 0.6.0) | `python main.py run examples/error_causes.ak` |
+| `examples/stdlib/math.ak` | `stdlib.xisaab` constants, roots, rounding, logs, trig, conversion, predicates, and the nine 0.6.0 functions (pure computation) | `python main.py run examples/stdlib/math.ak` |
 | `examples/stdlib/time.ak` | `stdlib.waqti` deterministic `format`, backslash escapes, offset-preserving `add`, and `diff` (no wall-clock output) | `python main.py run examples/stdlib/time.ak` |
 | `examples/stdlib/json.ak` | `stdlib.json` pure in-memory `parse`/`stringify`, `indent=2`, tuple/list round-trip, no files | `python main.py run examples/stdlib/json.ak` |
 
@@ -2622,8 +2790,11 @@ same fields through `Diagnostic.to_dict()`.
 
 AkuuPy keeps the 0.2.0/0.3.0 pipeline, the 0.4.0 developer-tool projections
 (error metadata/hints, `Diagnostic` JSON views, and opt-in `TraceEvent`
-hooks), and adds the 0.5.0 virtual standard-library layer without changing
-the language execution path. The stdlib layer resolves only the three
+hooks), and the 0.5.0 virtual standard-library layer. AkuuPy 0.6.0 extends
+the validated language subset with interpreter-owned lambdas and
+list/set/dict comprehensions, adds exception-cause chaining and precise
+multi-line locations, and extends `stdlib.xisaab`; it introduces no host
+capability or execution shortcut. The stdlib layer resolves only the three
 approved leaves into read-only `AkuuModule` namespaces of
 `BuiltinFunction` wrappers/constants:
 
@@ -2667,16 +2838,16 @@ Errors (errors.py: code/phase/hint + RuntimeFrame.column)
 
 | File | Responsibility |
 | --- | --- |
-| `akuupy/keywords.py` | Single source of truth for keywords (`KeywordSpec`, `KEYWORDS`, `TRANSLATION_MAP`), version constant (`AKUUPY_VERSION = "0.5.0"`). |
+| `akuupy/keywords.py` | Single source of truth for keywords (`KeywordSpec`, `KEYWORDS`, `TRANSLATION_MAP`), version constant (`AKUUPY_VERSION = "0.6.0"`). |
 | `akuupy/translator.py` | `translate` / `translate_with_details`: tokenize and splice keyword tokens; returns `TranslationResult` and `Replacement` records. |
 | `akuupy/errors.py` | Error hierarchy with `.code`/`.phase`/`.hint`, Somali message formatting, Python-exception → Somali message mapping, `RuntimeFrame` (with `.column`), `source_line_at`, exception-message helper. |
 | `akuupy/diagnostics.py` | Public `Diagnostic`, `DIAGNOSTIC_CODES`, `diagnostic_from_error`, `diagnostic_from_os_error`; JSON-serializable view of errors for API and `check --json`. |
 | `akuupy/tracing.py` | Public frozen `TraceEvent` with `.format()`/`.to_dict()` for opt-in interpreter tracing. |
 | `akuupy/interpreter.py` | Public `Interpreter`, `ExecutionLimits` re-export, `run`, `run_file`; parser wrapper, evaluator, operators, loops, calls, binding, classes/MRO/super, exceptions, module loader/cache (including reserved virtual `stdlib.*` resolution before local `.ak` lookup and no fallback), limits, error snapshots with columns, optional `trace_hook` event emission, optional `stdlib_policy` plumbing/read-only property. |
-| `akuupy/_analysis.py` | Internal: `SourceMap`, `_Validator`, `_ScopeAnalyzer`, `validate_program`, `analyze_scopes`; class/function/class-scope handling and import validation. |
-| `akuupy/_runtime.py` | Internal: `ExecutionLimits`, `Env`, `UserFunction`, controlled `AkuuInstance`/`AkuuClass`/`AkuuModule`/`BoundUserMethod`/`AkuuSuper`/`BoundExceptionInit`, `BuiltinFunction`, `BoundMethod`, C3 MRO, control/exception signals, `_METHOD_ALLOWLIST`. |
+| `akuupy/_analysis.py` | Internal: `SourceMap`, `_Validator`, `_ScopeAnalyzer`, `validate_program`, `analyze_scopes`; class/function/class-scope handling, lambda/comprehension validation and lexical scopes, and import validation. |
+| `akuupy/_runtime.py` | Internal: `ExecutionLimits`, `Env`, `UserFunction`, interpreter-owned `LambdaFunction`, controlled `AkuuInstance`/`AkuuClass`/`AkuuModule`/`BoundUserMethod`/`AkuuSuper`/`BoundExceptionInit`, `BuiltinFunction`, `BoundMethod`, C3 MRO, control/exception signals with optional cause links, `_METHOD_ALLOWLIST`. |
 | `akuupy/_builtins.py` | Internal: 25 whitelisted builtins, `super` helper, 31 built-in exception classes, `make_builtins()`, `make_extra_builtins()`, `make_exception_classes()`, `call_bound_method()` with size/iteration guards, atomic `dict.update`/set mutations, and `list.sort`. |
-| `akuupy/cli.py` | Argument parsing, `run`/`translate`/`check`/`keywords`, multi-file and JSON `check`, `run --module-root`/`--trace`, UTF-8/exact-newline output handling, exit codes. No 0.5.0 flags were added. |
+| `akuupy/cli.py` | Argument parsing, `run`/`translate`/`check`/`keywords`, multi-file and JSON `check`, `run --module-root`/`--trace`, UTF-8/exact-newline output handling, exit codes. No 0.6.0 flags were added. |
 | `akuupy/_stdlib/__init__.py` | Internal registry: approved leaves (`APPROVED_STDLIB_MODULES`), read-only `AkuuModule` factory, `build_stdlib_module` dispatch; no deferred leaves. |
 | `akuupy/_stdlib/_policy.py` | Frozen host-side `JsonPolicy` and `StdlibPolicy` validation; no `FilePolicy`. |
 | `akuupy/_stdlib/xisaab.py` | Internal math adapters and controlled exports for `stdlib.xisaab`. |
@@ -2708,11 +2879,22 @@ Execution model highlights:
   `_delete_attribute` (controlled user targets, read-only modules and built-in
   exception classes, size limits).
 - **Exceptions** use `_AkuuRaised(BaseException)` internally to carry a
-  language exception instance and its frames. `_exec_try` catches that carrier
-  or converts `AkuuRuntimeError`/host exceptions into language instances, runs
-  handlers with an active-exception stack, clears `as` targets, and always runs
-  `finally`. Boundary `SecurityError`/`ExecutionLimitError` and static errors
-  are excluded from user handlers.
+  language exception instance, its frames, and optional explicit cause/frames.
+  `_exec_try` catches that carrier or converts `AkuuRuntimeError`/host
+  exceptions into language instances, runs handlers with an active-exception
+  stack, clears `as` targets, and always runs `finally`. While `finally` runs
+  for a pending uncaught exception, `_exec_try` exposes that pending signal to
+  bare `raise`; boundary `SecurityError`/`ExecutionLimitError` and static
+  errors are excluded from user handlers and are never replaced by `finally`.
+  Uncaught cause chains are rendered/attached to `AkuuRuntimeError` with a
+  depth cap of 31 links and cycle protection.
+- **Lambdas and comprehensions** are evaluated by interpreter-owned helpers.
+  `LambdaFunction` shares the existing argument binder, closure environment,
+  frame/recursion/step accounting, and callable validation with `UserFunction`.
+  Comprehensions create a dedicated lexical environment per evaluation,
+  evaluate the first iterable in the enclosing scope, bind targets without
+  leaking them, tick per iteration, check container growth against
+  `max_sequence_length`, and build the result atomically.
 - **Modules** are `_ModuleRecord` objects holding source, translated source,
   source map, scopes, tree, environment, filename, and loading state. The
   loader resolves paths itself (`Path.resolve`, root confinement, identifier
@@ -2758,20 +2940,24 @@ isolation.
    runs only AkuuPy's own code; `re.compile` is used only for fixed internal
    regular expressions, never user code.
 2. **Static validation before anything runs.** Every AST node is checked against
-   an allowlist. Unsupported features (`lambda`, `with`, comprehensions,
-   decorators, annotations, `from` imports, `async`, `yield`, `try/except*`, …)
-   are rejected before the first statement executes. Private/dunder attribute
+   an allowlist. Unsupported features (generator expressions, `with`, `match`,
+   walrus, decorators, annotations, `from` imports, `async`, `yield`,
+   `try/except*`, …) are rejected before the first statement executes. Lambdas
+   and list/set/dict comprehensions are allowlisted with dedicated validation
+   and lexical scope analysis; their targets, defaults, filters, and bodies
+   undergo the same private-name and node checks. Private/dunder attribute
    access is rejected statically with `SecurityError`, except the exact
    controlled `super().__init__` form. Public attribute assignment/deletion is
    allowed statically so runtime checks can accept only controlled user
    instances and classes; modules and built-in exception classes stay
    read-only.
 3. **Only wrapped callables are callable.** Calling succeeds only for
-   `UserFunction`, `BuiltinFunction`, `BoundMethod`, `BoundUserMethod`,
-   `BoundExceptionInit`, or `AkuuClass` wrappers. This applies everywhere a
-   callable is accepted, including `key=` for `list.sort`, `sorted`, `min`, and
-   `max`. Programs never obtain a raw Python function, method, module, class,
-   or type object.
+   `UserFunction`, `LambdaFunction`, `BuiltinFunction`, `BoundMethod`,
+   `BoundUserMethod`, `BoundExceptionInit`, or `AkuuClass` wrappers. This
+   applies everywhere a callable is accepted, including `key=` for
+   `list.sort`, `sorted`, `min`, and `max`, and lambdas used as callbacks.
+   Programs never obtain a raw Python function, method, module, class, or type
+   object.
 4. **Attribute access is controlled by runtime value type.** Built-in values use
    the exact-type `_METHOD_ALLOWLIST` (`str`, `list`, `tuple`, `dict`, `set`,
    `frozenset`). Instances/classes expose only their interpreter-owned `attrs`
@@ -2792,8 +2978,9 @@ isolation.
    system, file API, network API, subprocess API, or environment access in the
    language. The only file reads are the entry `.ak` file and local `.ak`
    modules selected by the interpreter's own loader within the approved
-   `module_root`. The 0.5.0 standard library (`stdlib.xisaab`, `stdlib.waqti`,
-   pure in-memory `stdlib.json`) adds no filesystem/network capability; only
+   `module_root`. The standard library (`stdlib.xisaab`, `stdlib.waqti`,
+   pure in-memory `stdlib.json`, with `xisaab` extended in 0.6.0) adds no
+   filesystem/network capability; only
    `waqti.now`/`now_utc` read the configured trusted `clock` callback (or
    system clock when `clock=None`). `geli`/`input` reads only configured stdin;
    `daabac`/`print` writes only configured stdout. Other host callbacks are
@@ -2841,16 +3028,22 @@ isolation.
 All five values must be positive integers (booleans rejected);
 `ExecutionLimits(...)` raises `ValueError` otherwise.
 
-The 0.5.0 standard library reuses these limits: `max_sequence_length`
-bounds JSON container lengths, effective JSON string/key lengths
+The standard library reuses these limits: `max_sequence_length` bounds JSON
+container lengths, effective JSON string/key lengths
 (`min(JsonPolicy.max_string_length, max_sequence_length)`), JSON output
-chars (`min(JsonPolicy.max_chars, max_sequence_length)`), and formatted
-time results; `max_integer_bits` bounds JSON integers and `floor`/`ceil`
-results; `max_steps` charges stdlib builtin calls like other calls. Fixed
-stdlib caps are ISO time input `<= 64` code points, format pattern `<= 256`
-code points, and `JsonPolicy` bounds (`max_chars`, `max_depth` 1..128,
-`max_nodes`, `max_string_length`, `max_integer_digits` 1..4,300). All
-resource-limit violations raise uncatchable `ExecutionLimitError`.
+chars (`min(JsonPolicy.max_chars, max_sequence_length)`), formatted
+time results, and `fsum` input iteration; `max_integer_bits` bounds JSON
+integers, `floor`/`ceil` results, and 0.6.0 `trunc`/`gcd`/`lcm`/`factorial`/
+`comb`/`perm` inputs, pre-estimates, and results; `max_steps` charges stdlib
+builtin calls like other calls and additionally charges estimated bit work
+for `factorial`/`comb`/`perm` before host computation. Comprehensions and
+lambda calls also consume steps, and comprehension results are bounded by
+`max_sequence_length`; `max_recursion_depth` applies to lambda calls like
+other interpreter calls. Fixed stdlib caps are ISO time input `<= 64` code
+points, format pattern `<= 256` code points, and `JsonPolicy` bounds
+(`max_chars`, `max_depth` 1..128, `max_nodes`, `max_string_length`,
+`max_integer_digits` 1..4,300). All resource-limit violations raise
+uncatchable `ExecutionLimitError`.
 
 Examples of guarded operations (all raise `ExecutionLimitError`):
 
@@ -2941,13 +3134,13 @@ file, and network restrictions.
   ceiling on `max_chars`); they are not an OS memory quota and cannot be
   modified from `.ak` code.
 - **Standard-library scope and no filesystem/network capability.** AkuuPy
-  0.5.0 ships only `stdlib.xisaab`, `stdlib.waqti`, and pure in-memory
-  `stdlib.json`. There is no `stdlib.fayl`, `stdlib.http`, `json.read`,
+  0.6.0 ships only `stdlib.xisaab` (extended in 0.6.0), `stdlib.waqti`, and
+  pure in-memory `stdlib.json`. There is no `stdlib.fayl`, `stdlib.http`, `json.read`,
   `json.write`, `FilePolicy`, `_paths.py`/`_io.py`, or filesystem/network/
   JSON-policy/clock CLI flag in any partial or experimental form. Importing
   `stdlib.fayl` or `stdlib.http` (or submodules) raises catchable
   `ModuleNotFoundError`, never `SecurityError`, and never falls back to local
-  files. 0.5.0 provides **no filesystem sandbox** and makes no such claim;
+  files. 0.6.0 provides **no filesystem sandbox** and makes no such claim;
   untrusted code still requires OS-level process/container isolation.
 - **JSON parse resource boundary (precise claim).** `json.parse` checks
   `max_chars` before scanning, then runs the authoritative iterative
@@ -3009,10 +3202,14 @@ file, and network restrictions.
     positional arguments for `.args`).
 - **Exception-model limitations.**
   - No `with`, exception groups/`except*`, `sys.exc_info`, traceback objects,
-    `finally`-active bare re-raise, or `__cause__`/`__context__` attributes.
-    `raise ... from ...` validates its cause expression but does not render a
-    chained traceback; a bare `raise` directly in `finally` after an uncaught
-    exception reports no active exception.
+    or `__cause__`/`__context__` attributes. `raise ... from ...` stores,
+    renders, and serializes an explicit cause chain (up to 31 links with cycle
+    protection), but implicit chaining (`__context__`) is not exposed as an
+    attribute and cause chains are not host Python traceback objects. A bare
+    `raise` directly in `finally` re-raises the pending exception; a bare
+    `raise` after an `except` block has ended has no active exception. Some
+    nested bare-`raise`-in-`finally` layouts are rejected by the host Python
+    parser (treated as syntax errors), matching host grammar behavior.
   - Built-in exception messages and `.args` come from the interpreter's Somali
     conversion; the host detail after a colon can vary by Python version.
   - Custom exception classes work through normal inheritance and handler
@@ -3069,16 +3266,27 @@ file, and network restrictions.
   - Slicing returns copies; slice assignment can change a list's length and is
     size-checked before the list is changed. A non-list/tuple right-hand side
     (for example a `range`) is collected first with a step tick per item.
-  - No comprehensions, lambdas, generators, `with`, `match`, walrus, async, or
-    decorators. Programs written for full Python will usually need edits.
+  - Comprehensions and lambdas are supported as restricted, interpreter-owned
+    language features (see the language and security sections). Generator
+    expressions, `yield`, `with`, `match`, walrus, async, and decorators are
+    not; programs written for full Python will usually need edits.
+  - Exception cause chains are rendered up to 31 links for formatting/diagnostics
+    to bound output; longer chains remain represented internally but rendering
+    stops at the limit. Exception `.args`, `.__cause__`, and traceback objects
+    are not exposed as public `.ak` attributes; use `except ... as e` and
+    `e.args` as documented.
 - **UTF-8 only at the file/CLI boundary.** Source files (entry and modules) must
   be UTF-8 (optional BOM). Non-UTF-8 encodings are rejected with a file error.
   Source must be decoded text; AkuuPy does not implement PEP 263 coding cookies.
-- **Python version dependence.** Translation of keyword tokens inside f-string
-  replacement fields relies on the Python 3.12+ tokenizer and host `ast`
-  grammar. AkuuPy 0.5 targets Python 3.12+ and is tested only on
-  **Python 3.14.2 on Windows**. Host detail text after Somali message headers
-  can vary between Python versions.
+- **Python version dependence and platform verification.** Translation of
+  keyword tokens inside f-string replacement fields relies on the Python 3.12+
+  tokenizer and host `ast` grammar. AkuuPy 0.6 targets Python 3.12+.
+  `.github/workflows/ci.yml` runs the full suite, examples, archive
+  verification, and benchmark smoke on Python 3.12/3.13/3.14 across
+  `ubuntu-latest`, `windows-latest`, and `macos-latest`. The 0.6.0 release was
+  prepared and locally verified on **Windows 11 with CPython 3.14.2**; only
+  platforms with actual completed CI runs are claimed as verified. Host detail
+  text after Somali message headers can vary between Python versions.
 
 ---
 
@@ -3144,24 +3352,32 @@ packages.
 
 ## Running the tests
 
-Test suite: **471 `unittest` tests** — 15 translator, 56 interpreter, 43 CLI,
-99 0.2.0 feature tests, 96 0.3.0 feature tests, 50 0.4.0 feature tests, and
-112 0.5.0 feature tests — standard library only.
+Test suite: **525 `unittest` tests** — 15 translator, 56 interpreter, 43 CLI,
+99 0.2.0 feature tests, 96 0.3.0 feature tests, 50 0.4.0 feature tests,
+112 0.5.0 feature tests, and 54 0.6.0 feature tests — standard library only.
+All 525 pass locally with zero failures, errors, or skips.
 
 ```bash
 # From the AkuuPy project root:
 python -m unittest discover -s tests -t . -v
+
+# Release quality gates (also run in CI):
+python tools/verify_examples.py
+python tools/benchmarks.py --repeats 5
+python tools/build_release.py
+python tools/verify_release.py
 ```
 
 | File | Covers |
 | --- | --- |
 | `tests/test_translator.py` | Keyword registry coverage (21 keywords), mixed Somali/English translation, strings/comments/attribute preservation, CRLF/indentation, f-strings, error locations. (15 tests.) |
 | `tests/test_interpreter.py` | Language semantics (control flow, loops, functions, closures, recursion, unpacking, containers, f-strings, builtins), error messages/locations/stacks, scope rules, unsupported-feature and dunder/attribute security checks, resource limits, `ExecutionLimits` validation, interpreter reuse. (56 tests; obsolete 0.2-only unsupported-feature assertions updated for 0.3.) |
-| `tests/test_cli.py` | End-to-end `run`/`translate`/`check`/`keywords` through `main.py` and `python -m akuupy`; bundled examples (exact output for new examples, `check` for every `.ak` file); errors and exit codes; Somali error categories; sort-key failure stacks; limit flags; UTF-8/CRLF preservation; `--show-translation`; in-process `main()`. (43 tests; version, example list, and unsupported-import expectations updated over 0.3/0.4/0.5.) |
+| `tests/test_cli.py` | End-to-end `run`/`translate`/`check`/`keywords` through `main.py` and `python -m akuupy`; bundled examples (exact output for new examples, `check` for every `.ak` file); errors and exit codes; Somali error categories; sort-key failure stacks; limit flags; UTF-8/CRLF preservation; `--show-translation`; in-process `main()`. (43 tests; version, example list, and unsupported-import expectations updated over 0.3/0.4/0.5/0.6.) |
 | `tests/test_v02_features.py` | 0.2.0 coverage: lists and `list.sort` (order, stability, `key`, `reverse`, atomicity, argument errors, growth guards), dictionaries (`get`/`update`/`setdefault`/`pop`/`popitem`/`del`, views, merge, nested dicts, guards), tuples, strings, functions, five Somali error headers, security, allowlist exactness, limits, and 0.1.0 regression compatibility. (99 tests.) |
 | `tests/test_v03_features.py` | 0.3.0 coverage: 21 keywords/translation; classes, constructors, attributes, methods, closures, callbacks, limits, tracebacks; inheritance, C3 MRO, multiple inheritance, `super`; exceptions, handlers, `else`/`finally`, propagation/re-raise, custom errors, runtime error conversion, handler cleanup, limits; local modules (imports, aliases, dotted namespaces, caching, cycles, missing modules, relative search, `.ak`-only confinement, symlink escape, read-only namespaces, module tracebacks, static errors, API `module_root`, interpreter reuse); security/limits for new constructs; cyclic exception-message safety; CLI examples, `--module-root`, custom-exception exit codes, compatibility. (96 tests.) |
 | `tests/test_v04_features.py` | 0.4.0 coverage: version/public exports and unchanged allowlists; error codes/phases/hints/formatting; `Diagnostic` conversion for syntax, runtime, security, and OS/UTF-8 errors; multi-file and `--json` `check` (success, mixed failures, missing/invalid files, no imports executed); `TraceEvent` formatting, trace hook API/call-line-return-exception events, imported modules, and `run --trace` stdout/stderr behavior. (50 tests.) |
-| `tests/test_v05_features.py` | 0.5.0 coverage: version/policy exports and unchanged allowlists; `JsonPolicy`/`StdlibPolicy` validation/frozen/plumbing; stdlib namespace, alias/dotted imports, deferred/unknown imports, reserved-namespace precedence/no fallback, read-only mutation, per-run reset; `xisaab` known values/domain/NaN/Infinity/overflow/types/floor-ceil bit limit; `waqti` clock contract, host-local vs UTC, no cache, ISO grammar, format tokens/escapes, add/diff, limits; JSON parse pre-scan boundaries (depth/nodes/keys/containers/decoded strings/surrogates/integer digits/chars), host-parse call counts, duplicate/non-finite/trailing/grammar rejection, chunked integer independence from `sys.int_max_str_digits`, post-parse defense-in-depth/host backstops, stringify oracle/indent/types/cycles/shared refs/validation-before-emission/output caps/incremental emitter/no full `json.dumps`, JSON/module security and no I/O; CLI static `check`/`check --json` schema/version/no deferred flags/run/trace/stdin/examples; deferred filesystem/network absence. (112 tests.) |
+| `tests/test_v05_features.py` | 0.5.0 coverage: version/policy exports and unchanged allowlists; `JsonPolicy`/`StdlibPolicy` validation/frozen/plumbing; stdlib namespace, alias/dotted imports, deferred/unknown imports, reserved-namespace precedence/no fallback, read-only mutation, per-run reset; `xisaab` known values/domain/NaN/Infinity/overflow/types/floor-ceil bit limit; `waqti` clock contract, host-local vs UTC, no cache, ISO grammar, format tokens/escapes, add/diff, limits; JSON parse pre-scan boundaries (depth/nodes/keys/containers/decoded strings/surrogates/integer digits/chars), host-parse call counts, duplicate/non-finite/trailing/grammar rejection, chunked integer independence from `sys.int_max_str_digits`, post-parse defense-in-depth/host backstops, stringify oracle/indent/types/cycles/shared refs/validation-before-emission/output caps/incremental emitter/no full `json.dumps`, JSON/module security and no I/O; CLI static `check`/`check --json` schema/version/no deferred flags/run/trace/stdin/examples; deferred filesystem/network absence. (112 tests; exact `xisaab` export-set assertions updated for 0.6.0's nine additions.) |
+| `tests/test_v06_features.py` | 0.6.0 coverage: explicit cause chains/cycles/depth cap/`from None`/cause validation and diagnostics; bare re-raise in `finally`, finally override/return, boundary-limit preservation, multi-line lambda/comprehension error locations, CLI cause rendering; list/set/dict comprehensions, evaluation order, multiple clauses/filters, unpacking, nested scope/no leakage/class-body scope, attribute/subscript targets, step/sequence/recursion limits, atomic failure, unsupported forms/security; lambdas (argument forms, defaults once, posonly/kwonly/varargs/kwargs, closures, callbacks, class methods, interpreter-owned values, recursion/step limits, controlled binding errors, traceback/security rejection); all nine `xisaab` functions (normal/special/NaN/Infinity/domain/overflow/type/arity/keyword rules, input/result bit limits, pre-host combinatorial rejection, fsum iteration/step limits, host-failure sanitization); local module integration (imported lambda/comprehension closures and cross-module cause frames); 0.6.0 version/registry/stdlib/deferred contracts and CI/tool/release-doc assets. (54 tests.) |
 
 The CLI tests launch subprocesses with the same Python interpreter
 (`sys.executable`), so they work inside a PyCharm virtualenv as well as a plain
@@ -3171,9 +3387,10 @@ passes; most time is process startup for CLI tests.
 The original 106 tests from 0.1.0 and the 107 additions from 0.2.0 are included
 in the 213 pre-0.3 tests; all 213 still pass (with the obsolete 0.2-only
 assertions disclosed in the release notes updated). The 0.3.0 suite adds 96
-tests, the 0.4.0 suite adds 50, and the 0.5.0 suite adds 112 for a total of
-**471 passing tests**. Only obsolete version/hint assertions in the older
-suites were updated for `0.5.0`; no test was deleted, skipped, or weakened.
+tests, 0.4.0 adds 50, 0.5.0 adds 112, and 0.6.0 adds 54 for a total of
+**525 passing tests**. Obsolete version/hint assertions and the four 0.2.0
+tests that previously asserted lambda/comprehension rejection were updated
+for `0.6.0`; no security test was weakened and no test was skipped or deleted.
 
 ---
 
@@ -3232,16 +3449,24 @@ suites were updated for `0.5.0`; no test was deleted, skipped, or weakened.
 - **Change resource limits:** edit defaults in `ExecutionLimits`
   (`akuupy/_runtime.py`), CLI flags in `akuupy/cli.py`, and document new values
   in the README; add enforcement tests.
-- **Standard library:** the 0.5.0 approved scope is fixed to exactly
-  `stdlib.xisaab`, `stdlib.waqti`, and pure in-memory `stdlib.json` under
-  `akuupy/_stdlib/`. Do not add `stdlib.fayl`, `stdlib.http`, `json.read`/
-  `json.write`, `FilePolicy`, or filesystem/network/JSON-policy/clock CLI
-  flags without a separately approved plan and security review. Keep exports
-  wrapped in `BuiltinFunction`/read-only `AkuuModule`, keep policy dataclasses
-  host-side/frozen, keep JSON pre-scan authoritative before `json.loads`,
-  post-parse validation defense-in-depth only, and stringify validation +
-  bounded incremental emission; update `tests/test_v05_features.py` and this
-  README with any approved change.
+- **Standard library:** the approved scope is still exactly
+  `stdlib.xisaab` (31 exports after the 0.6.0 additions),
+  `stdlib.waqti` (5 exports), and pure in-memory `stdlib.json` (2 exports)
+  under `akuupy/_stdlib/`. Do not add `stdlib.fayl`, `stdlib.http`,
+  `json.read`/`json.write`, `FilePolicy`, or filesystem/network/JSON-policy/
+  clock CLI flags without a separately approved plan and security review.
+  Keep exports wrapped in `BuiltinFunction`/read-only `AkuuModule`, keep
+  policy dataclasses host-side/frozen, keep JSON pre-scan authoritative before
+  `json.loads`, post-parse validation defense-in-depth only, and stringify
+  validation + bounded incremental emission. New `xisaab` operations must use
+  exact type checks, sanitized host failures, and pre-checks/step charging
+  before expensive integer work; update `tests/test_v05_features.py`,
+  `tests/test_v06_features.py`, and this README with any approved change.
+- **Quality gates and releases:** keep `tools/benchmarks.py`,
+  `tools/verify_examples.py`, `tools/build_release.py`, and
+  `tools/verify_release.py` stdlib-only. Follow `docs/RELEASE_CHECKLIST.md`;
+  build archives from tracked files and verify clean extraction, full tests,
+  examples, and SHA-256 before publishing.
 
 ---
 
@@ -3250,10 +3475,12 @@ suites were updated for `0.5.0`; no test was deleted, skipped, or weakened.
 ```
 AkuuPy/
 ├── .github/
-│   └── ISSUE_TEMPLATE/
-│       ├── bug_report.yml
-│       ├── config.yml
-│       └── feature_request.yml
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.yml
+│   │   ├── config.yml
+│   │   └── feature_request.yml
+│   └── workflows/
+│       └── ci.yml           # Python 3.12/3.13/3.14 × Ubuntu/Windows/macOS
 ├── .gitattributes
 ├── .gitignore
 ├── CHANGELOG.md
@@ -3265,20 +3492,20 @@ AkuuPy/
 ├── akuupy/
 │   ├── __init__.py          # public exports, __version__
 │   ├── __main__.py          # python -m akuupy
-│   ├── keywords.py          # keyword registry + version (0.5.0)
+│   ├── keywords.py          # keyword registry + version (0.6.0)
 │   ├── translator.py        # token-aware .ak → Python translator
-│   ├── errors.py            # error classes, codes/phases/hints, Somali formatting
-│   ├── diagnostics.py       # Diagnostic / JSON diagnostics (check --json, API)
+│   ├── errors.py            # error classes, codes/phases/hints, cause formatting
+│   ├── diagnostics.py       # Diagnostic / JSON diagnostics (optional cause)
 │   ├── tracing.py           # TraceEvent for opt-in execution tracing
 │   ├── interpreter.py       # Interpreter / run / run_file / check / modules / trace_hook / stdlib_policy
 │   ├── cli.py               # argparse CLI (run/translate/check/keywords, --json/--trace)
-│   ├── _analysis.py         # internal: source map, validator, scope analyzer
-│   ├── _runtime.py          # internal: limits, envs, runtime types, allowlists
+│   ├── _analysis.py         # internal: source map, validator, scope analyzer (lambdas/comprehensions)
+│   ├── _runtime.py          # internal: limits, envs, runtime types (incl. LambdaFunction), allowlists
 │   ├── _builtins.py         # internal: builtins, super, exception classes, methods
-│   └── _stdlib/             # internal 0.5.0 standard-library adapters
+│   └── _stdlib/             # internal standard-library adapters
 │       ├── __init__.py      # approved-leaf registry, read-only namespace factory
 │       ├── _policy.py       # frozen JsonPolicy / StdlibPolicy (no FilePolicy)
-│       ├── xisaab.py        # stdlib.xisaab math adapters
+│       ├── xisaab.py        # stdlib.xisaab math adapters (31 exports)
 │       ├── waqti.py         # stdlib.waqti ISO time / clock / format / add / diff
 │       └── json_support.py  # stdlib.json strict pre-scan / parse / bounded stringify
 ├── examples/
@@ -3294,16 +3521,26 @@ AkuuPy/
 │   ├── inheritance.ak       # 0.3.0
 │   ├── exceptions.ak        # 0.3.0
 │   ├── custom_errors.ak     # 0.3.0
+│   ├── comprehensions.ak    # 0.6.0
+│   ├── lambdas.ak           # 0.6.0
+│   ├── error_causes.ak      # 0.6.0
 │   ├── modules/
 │   │   ├── main.ak          # 0.3.0 module consumer
 │   │   └── xisaab.ak        # 0.3.0 helper module
 │   └── stdlib/
-│       ├── math.ak          # 0.5.0 stdlib.xisaab example
+│       ├── math.ak          # 0.5.0/0.6.0 stdlib.xisaab example
 │       ├── time.ak          # 0.5.0 stdlib.waqti example
 │       └── json.ak          # 0.5.0 stdlib.json example
 ├── docs/
+│   ├── RELEASE_CHECKLIST.md # 0.6.0 release/review/publish checklist
 │   └── roadmap/
-│       └── AkuuPy-0.5.0-PLAN.md  # Revision 4 plan + release record
+│       ├── AkuuPy-0.5.0-PLAN.md  # Revision 4 plan + release record
+│       └── AkuuPy-0.6.0-PLAN.md  # implemented 0.6.0 scope + evidence
+├── tools/
+│   ├── benchmarks.py        # stdlib-only benchmark harness (0.5.0-compatible workloads)
+│   ├── build_release.py     # deterministic tracked-files archive builder
+│   ├── verify_examples.py   # check all examples + run both CLI entries
+│   └── verify_release.py    # archive structure, extraction, tests, examples, SHA-256
 └── tests/
     ├── __init__.py
     ├── test_translator.py
@@ -3312,7 +3549,8 @@ AkuuPy/
     ├── test_v02_features.py
     ├── test_v03_features.py # 0.3.0 coverage
     ├── test_v04_features.py # 0.4.0 developer-tools coverage
-    └── test_v05_features.py # 0.5.0 standard-library coverage
+    ├── test_v05_features.py # 0.5.0 standard-library coverage
+    └── test_v06_features.py # 0.6.0 language/stdlib/quality-gate coverage
 ```
 
 `_analysis.py`, `_runtime.py`, `_builtins.py`, and `_stdlib/` are internal
@@ -3324,14 +3562,19 @@ optional `stdlib_policy` keyword/property.
 
 ## Project documents
 
-- [CHANGELOG.md](CHANGELOG.md) — release history and 0.5.0/0.4.0/0.3.0 notes.
+- [CHANGELOG.md](CHANGELOG.md) — release history and
+  0.6.0/0.5.0/0.4.0/0.3.0 notes.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development setup, verification steps,
-  and review rules.
+  quality tools, and review rules.
 - [SECURITY.md](SECURITY.md) — vulnerability reporting, scope, and secure-use
-  guidance, including 0.5.0 stdlib/JSON/clock/no-filesystem/no-network
-  boundaries.
+  guidance, including 0.6.0 language additions and the
+  0.5.0 stdlib/JSON/clock/no-filesystem/no-network boundaries.
+- [docs/roadmap/AkuuPy-0.6.0-PLAN.md](docs/roadmap/AkuuPy-0.6.0-PLAN.md) —
+  implemented 0.6.0 scope, boundaries, limitations, and verification evidence.
 - [docs/roadmap/AkuuPy-0.5.0-PLAN.md](docs/roadmap/AkuuPy-0.5.0-PLAN.md) —
   Revision 4 approved plan with implementation and release records.
+- [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) — review, verification,
+  archive, commit/tag, and publication checklist.
 - [LICENSE](LICENSE) — MIT License, Copyright (c) 2026 Akuu Developer.
 
 AkuuPy is released under the [MIT License](LICENSE).

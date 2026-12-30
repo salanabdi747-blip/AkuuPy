@@ -1765,17 +1765,18 @@ class V02SecurityTests(V02TestCase):
                     contains=("private/dunder attributes",),
                 )
 
-    def test_lambda_and_comprehension_keys_are_rejected_statically(self) -> None:
-        for source, feature in (
-            ("x = [1]\nx.sort(key=lambda v: v)\n", "lambda"),
-            ("x = [1]\nx = sorted([v for v in x])\n", "list comprehension"),
-        ):
-            with self.subTest(source=source):
-                self.assert_ak_error(
-                    source,
-                    UnsupportedFeatureError,
-                    contains=("Maanta lama taageero:", feature),
-                )
+    def test_lambda_and_comprehension_keys_use_controlled_callables(self) -> None:
+        # 0.6.0 deliberately adds interpreter-owned lambdas and collection
+        # comprehensions.  These formerly rejected 0.2.0 spellings now route
+        # through the same controlled key-callable path as named functions.
+        self.assertEqual(
+            self.run_ak("x = [1, 2]\nx.sort(key=lambda v: -v)\ndaabac(x)\n"),
+            "[2, 1]\n",
+        )
+        self.assertEqual(
+            self.run_ak("x = [3, 1, 2]\ndaabac(sorted([v * 2 for v in x]))\n"),
+            "[2, 4, 6]\n",
+        )
 
     def test_key_arguments_must_be_wrapped_callables(self) -> None:
         for source, label in (
@@ -1941,8 +1942,8 @@ class V02SecurityTests(V02TestCase):
 
 class V02RegressionTests(V02TestCase):
     def test_version_is_0_4_0_everywhere(self) -> None:
-        self.assertEqual(AKUUPY_VERSION, "0.5.0")
-        self.assertEqual(akuupy.__version__, "0.5.0")
+        self.assertEqual(AKUUPY_VERSION, "0.6.0")
+        self.assertEqual(akuupy.__version__, "0.6.0")
 
     def test_keyword_registry_has_0_3_additions(self) -> None:
         self.assertEqual(len(TRANSLATION_MAP), 21)
@@ -1997,9 +1998,9 @@ class V02RegressionTests(V02TestCase):
     def test_unsupported_features_remain_rejected(self) -> None:
         for source, feature in (
             ("from os import path\n", "import"),
-            ("f = lambda x: x\n", "lambda"),
+            ("x = (i for i in range(3))\n", "generator expression"),
             ("async def f():\n    pass\n", "async"),
-            ("x = [i for i in range(3)]\n", "list comprehension"),
+            ("with x:\n    pass\n", "with"),
             ("def f() -> int:\n    return 1\n", "type annotations"),
             ("@decorator\ndef f():\n    pass\n", "decorators"),
         ):
