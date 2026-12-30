@@ -158,7 +158,7 @@ class V03TestCase(unittest.TestCase):
 
 class V03KeywordTests(V03TestCase):
     def test_release_version_and_all_21_keywords(self) -> None:
-        self.assertEqual(akuupy.__version__, "0.6.0")
+        self.assertEqual(akuupy.__version__, "0.6.1")
         self.assertEqual(len(KEYWORDS), 21)
         self.assertEqual(len(TRANSLATION_MAP), 21)
         self.assertEqual(len(KEYWORD_SPECS), 21)

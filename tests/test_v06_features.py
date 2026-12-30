@@ -1496,16 +1496,16 @@ class V06XisaabTests(V06TestCase):
 
 
 class V06ContractTests(V06TestCase):
-    def test_version_is_0_6_0_and_hints_reference_0_6(self) -> None:
-        self.assertEqual(AKUUPY_VERSION, "0.6.0")
-        self.assertEqual(akuupy.__version__, "0.6.0")
+    def test_version_is_0_6_1_and_hints_reference_0_6(self) -> None:
+        self.assertEqual(AKUUPY_VERSION, "0.6.1")
+        self.assertEqual(akuupy.__version__, "0.6.1")
         error = self.assert_ak_error(
             "x = (i for i in range(3))\n",
             UnsupportedFeatureError,
-            contains=("AkuuPy 0.6.0", "Language supported in 0.6"),
+            contains=("AkuuPy 0.6.1", "Language supported in 0.6"),
         )
         assert error.hint is not None
-        self.assertIn("AkuuPy 0.6.0", error.hint)
+        self.assertIn("AkuuPy 0.6.1", error.hint)
 
     def test_keyword_builtin_and_method_registries_unchanged(self) -> None:
         self.assertEqual(len(KEYWORD_SPECS), 21)

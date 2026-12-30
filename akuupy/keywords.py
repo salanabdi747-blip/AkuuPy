@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from types import MappingProxyType
 
-AKUUPY_VERSION = "0.6.0"
+AKUUPY_VERSION = "0.6.1"
 
 
 @dataclass(frozen=True)

@@ -11,7 +11,7 @@ boundary and known limitations are documented in the README sections
 
 | Version | Security support |
 | --- | --- |
-| 0.6.x | Current release line (0.6.0 was released on 2026-12-30); security fixes target this line. |
+| 0.6.x | Current release line (0.6.1, a maintenance release of 0.6.0, was released on 2026-12-30); security fixes target this line. |
 | 0.5.x | Previous release line; upgrade to 0.6.x. |
 | 0.4.x | Earlier release line; upgrade to 0.6.x. |
 | 0.3.x | Earlier release line; upgrade to 0.6.x. |
@@ -221,7 +221,11 @@ test.
 
 ## Zero added filesystem or network capability in 0.6.0
 
-AkuuPy 0.6.0 ships **only** `stdlib.xisaab` (31 pure-math exports, including
+AkuuPy 0.6.1 is a maintenance release of 0.6.0: it changes no production
+interpreter or standard-library behavior and introduces no new capability or
+security-boundary change.
+
+AkuuPy 0.6.x ships **only** `stdlib.xisaab` (31 pure-math exports, including
 nine additions in 0.6.0), `stdlib.waqti`, and pure in-memory `stdlib.json`.
 The following are deferred entirely and are absent in every partial or
 experimental form: `stdlib.fayl`, `stdlib.http`, `json.read`, `json.write`,
@@ -251,12 +255,12 @@ links with cycle protection, and never include host tracebacks.
   memory cost, and do not treat them as an OS memory quota.
 - Keep `ExecutionLimits` tightened for public or embedded execution; do not
   raise them without understanding the memory and host-call cost.
-- Use the latest available source (0.6.x, or an older tag when reproducing an
-  issue that predates 0.6.0) and run the test suite, including the security/
-  limit tests in `tests/test_v03_features.py`, `tests/test_v04_features.py`,
-  `tests/test_v05_features.py`, and `tests/test_v06_features.py`, after local
-  changes. `python tools/verify_examples.py`, `tools/verify_release.py`, and
-  the CI matrix in `.github/workflows/ci.yml` provide additional regression
-  gates.
+- Use the latest available source (0.6.1/0.6.x, or an older tag when
+  reproducing an issue that predates 0.6.0) and run the test suite, including
+  the security/limit tests in `tests/test_v03_features.py`,
+  `tests/test_v04_features.py`, `tests/test_v05_features.py`, and
+  `tests/test_v06_features.py`, after local changes.
+  `python tools/verify_examples.py`, `tools/verify_release.py`, and the CI
+  matrix in `.github/workflows/ci.yml` provide additional regression gates.
 - AkuuPy has no third-party runtime dependencies, which keeps the supply chain
   limited to Python and the standard library.

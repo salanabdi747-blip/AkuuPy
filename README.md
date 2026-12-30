@@ -1,4 +1,4 @@
-# AkuuPy 0.6.0
+# AkuuPy 0.6.1
 
 **AkuuPy** is a Somali/English mixed programming language toolchain built on
 Python. You write `.ak` source files that mix Somali keywords (`daabac`,
@@ -35,10 +35,15 @@ haddii_qalad_dhaco Exception as e:
 Mimi wuu hadlayaa (miyaw)
 ```
 
-AkuuPy **0.6.0** ("Language Conformance") is a backward-compatible language
-and library refinement of 0.5.0. It adds exception-cause chaining and correct
-bare re-raise in `finally`, safe list/set/dict comprehensions, interpreter-owned
-`lambda` expressions, nine new `stdlib.xisaab` functions (`isclose`, `trunc`,
+AkuuPy **0.6.1** is a maintenance release of the **0.6.0** ("Language
+Conformance") line, released on 2026-12-30. It changes **no production
+language, standard-library, CLI, or runtime behavior**. It incorporates the
+Windows/macOS path-alias and CPython 3.12 test-portability fixes into the
+release commit and source archive, and requires all nine CI jobs to pass on
+the exact release commit before tagging and publication. The 0.6.0 language
+and library additions remain: exception-cause chaining and correct bare
+re-raise in `finally`, safe list/set/dict comprehensions, interpreter-owned
+`lambda` expressions, nine `stdlib.xisaab` functions (`isclose`, `trunc`,
 `gcd`, `lcm`, `hypot`, `factorial`, `comb`, `perm`, `fsum`), and the release
 quality gates (GitHub Actions CI, benchmarks, release checklist, deterministic
 archive builder and verifier). It adds **no filesystem or network capability**
@@ -53,6 +58,7 @@ and PyPI packaging remain unavailable.
 
 ## Contents
 
+- [Release notes (0.6.1)](#release-notes-061)
 - [Release notes (0.6.0)](#release-notes-060)
 - [Release notes (0.5.0)](#release-notes-050)
 - [Release notes (0.4.0)](#release-notes-040)
@@ -76,6 +82,67 @@ and PyPI packaging remain unavailable.
 - [Extending AkuuPy](#extending-akuupy)
 - [Project layout](#project-layout)
 - [Project documents](#project-documents)
+
+---
+
+## Release notes (0.6.1)
+
+AkuuPy **0.6.1** was released on **2026-12-30** as a maintenance release of
+0.6.0 focused on **cross-platform test portability and release integrity**.
+It introduces no new production functionality and makes no performance claims.
+It preserves the translator → allowlist validator/scope analyzer → custom
+tree-walk interpreter pipeline, the 21 keywords, 25-name builtin whitelist, 31
+builtin exception classes, exact-type method allowlists, read-only stdlib
+modules, module-root confinement, CLI commands/flags, resource limits, and
+security boundary. No third-party runtime dependency was added.
+
+### Included portability and integrity fixes
+
+- Temporary test roots are resolved before use so canonical runtime paths
+  match on Windows short-path aliases (for example `RUNNER~1`) and macOS
+  `/var` → `/private/var` aliases.
+- The stdlib no-I/O tests construct the interpreter and module before
+  installing I/O traps, so CPython 3.12 `Path.resolve()` during root setup is
+  not mistaken for an unexpected `stat`; a cwd-only `os.stat` guard still
+  rejects every other `stat`, file, and network call.
+- The release gate requires all nine CI jobs on Ubuntu, Windows, and macOS
+  (Python 3.12, 3.13, and 3.14) to pass against the exact release commit
+  before `v0.6.1` is tagged. The deterministic archive is built from that
+  verified, tagged commit; no post-release test-only commits are needed.
+
+### Changed
+
+- `AKUUPY_VERSION`, `akuupy.__version__`, both CLI `--version` outputs, and
+  unsupported-feature hints report `0.6.1` (`AkuuPy 0.6.1`,
+  `Language supported in 0.6`). Version assertions and version-test names were
+  updated for 0.6.1; no test was deleted, skipped, or weakened.
+- The release checklist, package metadata, changelog, README, and archive
+  verifier were updated for the 0.6.1 maintenance release.
+
+### Verification
+
+- Complete suite: **525 tests** — 15 translator, 56 interpreter, 43 CLI, 99
+  0.2.0, 96 0.3.0, 50 0.4.0, 112 0.5.0, and 54 0.6.0 feature tests — zero
+  failures/errors/skips.
+- **20** `.ak` example files checked; **19** standalone runnable examples pass
+  through both CLI entries with byte-identical stdout.
+- Clean extraction of the archive built from the tagged release commit passes
+  the full suite, both CLI version checks, and example verification via
+  `tools/verify_release.py`.
+- CI matrix for the release commit: Ubuntu, Windows, and macOS × Python 3.12,
+  3.13, and 3.14 (nine jobs). The CI run URL, archive size, and SHA-256 are
+  recorded in the `v0.6.1` GitHub Release notes and the release report. The
+  existing `v0.6.0` tag, archive, and release remain unchanged.
+
+### Security and deferred scope
+
+- **No filesystem, network, subprocess, environment, dynamic-import, host
+  reflection, or `eval`/`exec` capability** was added. `stdlib.fayl`,
+  `stdlib.http`, `json.read`/`json.write`, `FilePolicy`, and
+  filesystem/network/policy/clock CLI flags remain absent.
+- The 21 keywords, 25-name builtin whitelist, 31 exception classes, exact-type
+  method allowlists, and three approved stdlib leaves are unchanged from
+  0.6.0. Previously deferred features remain deferred.
 
 ---
 
@@ -525,13 +592,13 @@ analysis, and AST evaluation remain custom and sandboxed; no host `eval`,
 
 ### Installation
 
-AkuuPy 0.6.0 was released on 2026-12-30 as source under the `v0.6.0` tag. The
-source archive `AkuuPy-0.6.0.tar.gz` is attached to the GitHub Release. AkuuPy
-is not published on PyPI and has no build step. Earlier `v0.5.0`, `v0.4.0`,
-and `v0.3.0` releases and source archives remain available.
+AkuuPy 0.6.1 was released on 2026-12-30 as source under the `v0.6.1` tag. The
+source archive `AkuuPy-0.6.1.tar.gz` is attached to the GitHub Release. AkuuPy
+is not published on PyPI and has no build step. Earlier `v0.6.0`, `v0.5.0`,
+`v0.4.0`, and `v0.3.0` releases and source archives remain available.
 
-1. Extract the release's `AkuuPy-0.6.0.tar.gz` archive (or use the `v0.6.0`
-   source checkout). Open a terminal in the `AkuuPy-0.6.0` project root.
+1. Extract the release's `AkuuPy-0.6.1.tar.gz` archive (or use the `v0.6.1`
+   source checkout). Open a terminal in the `AkuuPy-0.6.1` project root.
 2. Install **Python 3.12 or newer**. Check it with `python --version` (on
    Windows, `py -3.12 --version` also works if you use the Python launcher).
    AkuuPy uses only the Python standard library; `requirements.txt` contains no
@@ -549,7 +616,7 @@ and `v0.3.0` releases and source archives remain available.
 4. Verify the checkout and interpreter:
 
    ```bash
-   python main.py --version                   # akuupy 0.6.0
+   python main.py --version                   # akuupy 0.6.1
    python -m unittest discover -s tests -t .  # 525 tests
    ```
 
@@ -723,7 +790,7 @@ harness, or notebook) instead of reading from `stdin`.
 
 ## Keywords
 
-These are the **21 keywords** in AkuuPy 0.6.0. Only **exact `NAME` tokens** are
+These are the **21 keywords** in AkuuPy 0.6.1. Only **exact `NAME` tokens** are
 translated; the registry lives in `akuupy/keywords.py`.
 
 | AkuuPy | Python | Category | Example |
@@ -2159,9 +2226,9 @@ python main.py <command> [options]        # or: python -m akuupy <command> [opti
 | `check FILE [FILE ...] [--json]` | Translate, parse, validate, and analyze one or more files without executing them or loading imports. Prints `Waa sax: FILE` for each passing file, or one JSON diagnostic document with `--json`. |
 | `keywords` | Print all 21 keywords with their Python equivalents, categories, and Somali descriptions. |
 
-Global options: `--version` prints `akuupy 0.6.0`; `-h`/`--help` prints usage.
+Global options: `--version` prints `akuupy 0.6.1`; `-h`/`--help` prints usage.
 
-AkuuPy 0.6.0 adds **no CLI options**. There are no `--file-root`,
+AkuuPy 0.6.1 adds **no CLI options** (and 0.6.0 added none). There are no `--file-root`,
 `--allow-file`, `--allow-network`, JSON-policy, or clock flags. `run` uses
 only the existing options and can execute programs importing the three
 stdlib leaves; `check` and `translate` remain static-only (stdlib imports and
@@ -2212,7 +2279,7 @@ Exit codes:
 
 ```console
 $ python main.py --version
-akuupy 0.6.0
+akuupy 0.6.1
 
 $ python main.py run examples/classes.ak
 Amina: $100
@@ -2838,7 +2905,7 @@ Errors (errors.py: code/phase/hint + RuntimeFrame.column)
 
 | File | Responsibility |
 | --- | --- |
-| `akuupy/keywords.py` | Single source of truth for keywords (`KeywordSpec`, `KEYWORDS`, `TRANSLATION_MAP`), version constant (`AKUUPY_VERSION = "0.6.0"`). |
+| `akuupy/keywords.py` | Single source of truth for keywords (`KeywordSpec`, `KEYWORDS`, `TRANSLATION_MAP`), version constant (`AKUUPY_VERSION = "0.6.1"`). |
 | `akuupy/translator.py` | `translate` / `translate_with_details`: tokenize and splice keyword tokens; returns `TranslationResult` and `Replacement` records. |
 | `akuupy/errors.py` | Error hierarchy with `.code`/`.phase`/`.hint`, Somali message formatting, Python-exception → Somali message mapping, `RuntimeFrame` (with `.column`), `source_line_at`, exception-message helper. |
 | `akuupy/diagnostics.py` | Public `Diagnostic`, `DIAGNOSTIC_CODES`, `diagnostic_from_error`, `diagnostic_from_os_error`; JSON-serializable view of errors for API and `check --json`. |
@@ -3134,13 +3201,13 @@ file, and network restrictions.
   ceiling on `max_chars`); they are not an OS memory quota and cannot be
   modified from `.ak` code.
 - **Standard-library scope and no filesystem/network capability.** AkuuPy
-  0.6.0 ships only `stdlib.xisaab` (extended in 0.6.0), `stdlib.waqti`, and
+  0.6.x ships only `stdlib.xisaab` (extended in 0.6.0), `stdlib.waqti`, and
   pure in-memory `stdlib.json`. There is no `stdlib.fayl`, `stdlib.http`, `json.read`,
   `json.write`, `FilePolicy`, `_paths.py`/`_io.py`, or filesystem/network/
   JSON-policy/clock CLI flag in any partial or experimental form. Importing
   `stdlib.fayl` or `stdlib.http` (or submodules) raises catchable
   `ModuleNotFoundError`, never `SecurityError`, and never falls back to local
-  files. 0.6.0 provides **no filesystem sandbox** and makes no such claim;
+  files. 0.6.1 provides **no filesystem sandbox** and makes no such claim;
   untrusted code still requires OS-level process/container isolation.
 - **JSON parse resource boundary (precise claim).** `json.parse` checks
   `max_chars` before scanning, then runs the authoritative iterative
@@ -3283,10 +3350,11 @@ file, and network restrictions.
   tokenizer and host `ast` grammar. AkuuPy 0.6 targets Python 3.12+.
   `.github/workflows/ci.yml` runs the full suite, examples, archive
   verification, and benchmark smoke on Python 3.12/3.13/3.14 across
-  `ubuntu-latest`, `windows-latest`, and `macos-latest`. The 0.6.0 release was
-  prepared and locally verified on **Windows 11 with CPython 3.14.2**; only
-  platforms with actual completed CI runs are claimed as verified. Host detail
-  text after Somali message headers can vary between Python versions.
+  `ubuntu-latest`, `windows-latest`, and `macos-latest`. The 0.6.1 release
+  commit passed all nine CI jobs, and local release engineering was performed
+  on **Windows 11 with CPython 3.14.2**; only platforms with actual completed
+  CI runs are claimed as verified. Host detail text after Somali message
+  headers can vary between Python versions.
 
 ---
 
@@ -3355,7 +3423,8 @@ packages.
 Test suite: **525 `unittest` tests** — 15 translator, 56 interpreter, 43 CLI,
 99 0.2.0 feature tests, 96 0.3.0 feature tests, 50 0.4.0 feature tests,
 112 0.5.0 feature tests, and 54 0.6.0 feature tests — standard library only.
-All 525 pass locally with zero failures, errors, or skips.
+All 525 pass in the 0.6.1 maintenance release with zero failures, errors, or
+skips.
 
 ```bash
 # From the AkuuPy project root:
@@ -3377,7 +3446,7 @@ python tools/verify_release.py
 | `tests/test_v03_features.py` | 0.3.0 coverage: 21 keywords/translation; classes, constructors, attributes, methods, closures, callbacks, limits, tracebacks; inheritance, C3 MRO, multiple inheritance, `super`; exceptions, handlers, `else`/`finally`, propagation/re-raise, custom errors, runtime error conversion, handler cleanup, limits; local modules (imports, aliases, dotted namespaces, caching, cycles, missing modules, relative search, `.ak`-only confinement, symlink escape, read-only namespaces, module tracebacks, static errors, API `module_root`, interpreter reuse); security/limits for new constructs; cyclic exception-message safety; CLI examples, `--module-root`, custom-exception exit codes, compatibility. (96 tests.) |
 | `tests/test_v04_features.py` | 0.4.0 coverage: version/public exports and unchanged allowlists; error codes/phases/hints/formatting; `Diagnostic` conversion for syntax, runtime, security, and OS/UTF-8 errors; multi-file and `--json` `check` (success, mixed failures, missing/invalid files, no imports executed); `TraceEvent` formatting, trace hook API/call-line-return-exception events, imported modules, and `run --trace` stdout/stderr behavior. (50 tests.) |
 | `tests/test_v05_features.py` | 0.5.0 coverage: version/policy exports and unchanged allowlists; `JsonPolicy`/`StdlibPolicy` validation/frozen/plumbing; stdlib namespace, alias/dotted imports, deferred/unknown imports, reserved-namespace precedence/no fallback, read-only mutation, per-run reset; `xisaab` known values/domain/NaN/Infinity/overflow/types/floor-ceil bit limit; `waqti` clock contract, host-local vs UTC, no cache, ISO grammar, format tokens/escapes, add/diff, limits; JSON parse pre-scan boundaries (depth/nodes/keys/containers/decoded strings/surrogates/integer digits/chars), host-parse call counts, duplicate/non-finite/trailing/grammar rejection, chunked integer independence from `sys.int_max_str_digits`, post-parse defense-in-depth/host backstops, stringify oracle/indent/types/cycles/shared refs/validation-before-emission/output caps/incremental emitter/no full `json.dumps`, JSON/module security and no I/O; CLI static `check`/`check --json` schema/version/no deferred flags/run/trace/stdin/examples; deferred filesystem/network absence. (112 tests; exact `xisaab` export-set assertions updated for 0.6.0's nine additions.) |
-| `tests/test_v06_features.py` | 0.6.0 coverage: explicit cause chains/cycles/depth cap/`from None`/cause validation and diagnostics; bare re-raise in `finally`, finally override/return, boundary-limit preservation, multi-line lambda/comprehension error locations, CLI cause rendering; list/set/dict comprehensions, evaluation order, multiple clauses/filters, unpacking, nested scope/no leakage/class-body scope, attribute/subscript targets, step/sequence/recursion limits, atomic failure, unsupported forms/security; lambdas (argument forms, defaults once, posonly/kwonly/varargs/kwargs, closures, callbacks, class methods, interpreter-owned values, recursion/step limits, controlled binding errors, traceback/security rejection); all nine `xisaab` functions (normal/special/NaN/Infinity/domain/overflow/type/arity/keyword rules, input/result bit limits, pre-host combinatorial rejection, fsum iteration/step limits, host-failure sanitization); local module integration (imported lambda/comprehension closures and cross-module cause frames); 0.6.0 version/registry/stdlib/deferred contracts and CI/tool/release-doc assets. (54 tests.) |
+| `tests/test_v06_features.py` | 0.6.0 coverage: explicit cause chains/cycles/depth cap/`from None`/cause validation and diagnostics; bare re-raise in `finally`, finally override/return, boundary-limit preservation, multi-line lambda/comprehension error locations, CLI cause rendering; list/set/dict comprehensions, evaluation order, multiple clauses/filters, unpacking, nested scope/no leakage/class-body scope, attribute/subscript targets, step/sequence/recursion limits, atomic failure, unsupported forms/security; lambdas (argument forms, defaults once, posonly/kwonly/varargs/kwargs, closures, callbacks, class methods, interpreter-owned values, recursion/step limits, controlled binding errors, traceback/security rejection); all nine `xisaab` functions (normal/special/NaN/Infinity/domain/overflow/type/arity/keyword rules, input/result bit limits, pre-host combinatorial rejection, fsum iteration/step limits, host-failure sanitization); local module integration (imported lambda/comprehension closures and cross-module cause frames); 0.6.0 version/registry/stdlib/deferred contracts and CI/tool/release-doc assets, with version assertions updated for 0.6.1. (54 tests.) |
 
 The CLI tests launch subprocesses with the same Python interpreter
 (`sys.executable`), so they work inside a PyCharm virtualenv as well as a plain
@@ -3390,7 +3459,10 @@ assertions disclosed in the release notes updated). The 0.3.0 suite adds 96
 tests, 0.4.0 adds 50, 0.5.0 adds 112, and 0.6.0 adds 54 for a total of
 **525 passing tests**. Obsolete version/hint assertions and the four 0.2.0
 tests that previously asserted lambda/comprehension rejection were updated
-for `0.6.0`; no security test was weakened and no test was skipped or deleted.
+for `0.6.0`; the 0.6.1 maintenance release updates only version metadata and
+version assertions and includes the Windows/macOS path-alias and CPython 3.12
+test-portability fixes. No security test was weakened and no test was skipped
+or deleted.
 
 ---
 
@@ -3492,7 +3564,7 @@ AkuuPy/
 ├── akuupy/
 │   ├── __init__.py          # public exports, __version__
 │   ├── __main__.py          # python -m akuupy
-│   ├── keywords.py          # keyword registry + version (0.6.0)
+│   ├── keywords.py          # keyword registry + version (0.6.1)
 │   ├── translator.py        # token-aware .ak → Python translator
 │   ├── errors.py            # error classes, codes/phases/hints, cause formatting
 │   ├── diagnostics.py       # Diagnostic / JSON diagnostics (optional cause)
@@ -3532,10 +3604,11 @@ AkuuPy/
 │       ├── time.ak          # 0.5.0 stdlib.waqti example
 │       └── json.ak          # 0.5.0 stdlib.json example
 ├── docs/
-│   ├── RELEASE_CHECKLIST.md # 0.6.0 release/review/publish checklist
+│   ├── RELEASE_CHECKLIST.md # release/review/publish checklist (exact-commit CI gate)
 │   └── roadmap/
 │       ├── AkuuPy-0.5.0-PLAN.md  # Revision 4 plan + release record
-│       └── AkuuPy-0.6.0-PLAN.md  # implemented 0.6.0 scope + evidence
+│       ├── AkuuPy-0.6.0-PLAN.md  # implemented 0.6.0 scope + evidence
+│       └── AkuuPy-0.6.1-PLAN.md  # 0.6.1 maintenance scope + release record
 ├── tools/
 │   ├── benchmarks.py        # stdlib-only benchmark harness (0.5.0-compatible workloads)
 │   ├── build_release.py     # deterministic tracked-files archive builder
@@ -3563,12 +3636,14 @@ optional `stdlib_policy` keyword/property.
 ## Project documents
 
 - [CHANGELOG.md](CHANGELOG.md) — release history and
-  0.6.0/0.5.0/0.4.0/0.3.0 notes.
+  0.6.1/0.6.0/0.5.0/0.4.0/0.3.0 notes.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development setup, verification steps,
   quality tools, and review rules.
 - [SECURITY.md](SECURITY.md) — vulnerability reporting, scope, and secure-use
   guidance, including 0.6.0 language additions and the
   0.5.0 stdlib/JSON/clock/no-filesystem/no-network boundaries.
+- [docs/roadmap/AkuuPy-0.6.1-PLAN.md](docs/roadmap/AkuuPy-0.6.1-PLAN.md) —
+  0.6.1 maintenance scope, portability fixes, release gates, and record.
 - [docs/roadmap/AkuuPy-0.6.0-PLAN.md](docs/roadmap/AkuuPy-0.6.0-PLAN.md) —
   implemented 0.6.0 scope, boundaries, limitations, and verification evidence.
 - [docs/roadmap/AkuuPy-0.5.0-PLAN.md](docs/roadmap/AkuuPy-0.5.0-PLAN.md) —

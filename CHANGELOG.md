@@ -4,7 +4,62 @@ All notable changes to AkuuPy are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and release numbers use
 [Semantic Versioning](https://semver.org/). Earlier release dates were not
 recorded in this repository; dates are recorded for releases from 0.3.0
-through 0.6.0.
+through 0.6.1.
+
+## [0.6.1] - 2026-12-30
+
+AkuuPy 0.6.1 is a maintenance release of the 0.6.0 ("Language Conformance")
+line. It changes **no production language, standard-library, CLI, or runtime
+behavior** and introduces **no new features, dependencies, or performance
+claims**. Its purpose is cross-platform test portability and release
+integrity: the test-only portability fixes that followed the 0.6.0
+publication are included in the 0.6.1 release commit, tag, and source archive.
+The immutable 0.6.0 tag, archive, and GitHub Release are left unchanged.
+
+### Fixed
+
+- Test portability on path-alias platforms: temporary test roots are resolved
+  before use so canonical runtime paths match Windows 8.3/short-path aliases
+  (for example `RUNNER~1`) and macOS `/var` → `/private/var` aliases.
+- Test portability on CPython 3.12: the stdlib no-I/O tests construct the
+  interpreter and module before installing I/O traps, and permit only
+  current-directory canonicalization through a cwd-only `os.stat` guard while
+  all other `stat`, file, and network calls remain trapped.
+- Release integrity: the 0.6.1 release commit is required to pass all nine
+  GitHub Actions CI jobs (Ubuntu, Windows, and macOS on Python 3.12, 3.13, and
+  3.14) before the `v0.6.1` tag is created and the source archive is published.
+  The archive is built from that exact verified, tagged commit.
+
+### Changed
+
+- `AKUUPY_VERSION`, `akuupy.__version__`, both CLI `--version` outputs, and
+  unsupported-feature hints report `0.6.1` (`AkuuPy 0.6.1`,
+  `Language supported in 0.6`).
+- Release documentation, the release checklist, and the archive verifier were
+  updated for the 0.6.1 maintenance process and release record.
+
+### Compatibility and security
+
+- The 21 keywords, 25-name builtin whitelist, 31 builtin exception classes,
+  exact-type method allowlists, three approved stdlib leaves, execution
+  limits, and security boundaries are unchanged from 0.6.0.
+- No filesystem, network, subprocess, environment, dynamic-import, host
+  reflection, or `eval`/`exec` capability was added; `requirements.txt`
+  remains comment-only with no third-party dependency.
+- All **525** tests are retained with zero failures, errors, or skips; no test
+  was removed, skipped, or weakened. Example and CLI verification remain at
+  **20** checked files and **19** standalone runnable examples through both CLI
+  entries with byte-identical stdout.
+
+### Verification
+
+- Local verification host: Windows 11, CPython 3.14.2.
+- The exact 0.6.1 release commit passed all nine CI jobs: Ubuntu, Windows, and
+  macOS with Python 3.12, 3.13, and 3.14.
+- The deterministic source archive `AkuuPy-0.6.1.tar.gz` is built from the
+  tagged commit, verified by `tools/verify_release.py` in a clean extraction,
+  and attached to the `v0.6.1` GitHub Release with its SHA-256 checksum in the
+  release notes. The release report records the CI run URL and archive hash.
 
 ## [0.6.0] - 2026-12-30
 

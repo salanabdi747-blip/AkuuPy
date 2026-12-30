@@ -283,9 +283,9 @@ class V05TestCase(unittest.TestCase):
 
 
 class V05InfrastructureTests(V05TestCase):
-    def test_version_and_policy_exports_are_0_5_0(self) -> None:
-        self.assertEqual(AKUUPY_VERSION, "0.6.0")
-        self.assertEqual(akuupy.__version__, "0.6.0")
+    def test_version_and_policy_exports_are_0_6_1(self) -> None:
+        self.assertEqual(AKUUPY_VERSION, "0.6.1")
+        self.assertEqual(akuupy.__version__, "0.6.1")
         self.assertTrue({"JsonPolicy", "StdlibPolicy"}.issubset(set(akuupy.__all__)))
         self.assertIs(akuupy.JsonPolicy, JsonPolicy)
         self.assertIs(akuupy.StdlibPolicy, StdlibPolicy)
@@ -5208,15 +5208,15 @@ class V05CliTests(V05TestCase):
             errors="strict",
         )
 
-    def test_version_flag_is_0_5_0_for_both_entry_points(self) -> None:
+    def test_version_flag_is_0_6_1_for_both_entry_points(self) -> None:
         for module in (False, True):
             with self.subTest(module=module):
                 result = self.run_cli("--version", module=module)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout, "akuupy 0.6.0\n")
+                self.assertEqual(result.stdout, "akuupy 0.6.1\n")
                 self.assertEqual(result.stderr, "")
-        self.assertEqual(AKUUPY_VERSION, "0.6.0")
-        self.assertEqual(akuupy.__version__, "0.6.0")
+        self.assertEqual(AKUUPY_VERSION, "0.6.1")
+        self.assertEqual(akuupy.__version__, "0.6.1")
 
     def test_help_and_parser_have_no_deferred_or_policy_flags(self) -> None:
         forbidden = (

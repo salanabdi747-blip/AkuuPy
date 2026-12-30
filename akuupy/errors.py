@@ -13,7 +13,7 @@ _TRANSLATION_HINT = (
     "faylku waa inuu isticmaalo UTF-8."
 )
 _UNSUPPORTED_HINT = (
-    "Qaabkan lama taageero AkuuPy 0.6.0; eeg README qaybta "
+    "Qaabkan lama taageero AkuuPy 0.6.1; eeg README qaybta "
     "'Language supported in 0.6'."
 )
 _SECURITY_HINT = (

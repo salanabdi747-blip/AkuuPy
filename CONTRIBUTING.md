@@ -46,7 +46,7 @@ python -m venv .venv
 # Windows cmd:        .venv\Scripts\activate.bat
 # Linux/macOS:        source .venv/bin/activate
 
-python main.py --version          # expected: akuupy 0.6.0
+python main.py --version          # expected: akuupy 0.6.1
 python -m unittest discover -s tests -t .
 ```
 
@@ -61,11 +61,13 @@ Run the full suite from the project root:
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite contains 525 tests for the 0.6.0 release (15 translator, 56
-interpreter, 43 CLI, 99 0.2.0 features, 96 0.3.0 features, 50 0.4.0
-features, 112 0.5.0 features, and 54 0.6.0 features). CLI tests spawn
+The suite contains 525 tests for the 0.6.1 maintenance release (15
+translator, 56 interpreter, 43 CLI, 99 0.2.0 features, 96 0.3.0 features, 50
+0.4.0 features, 112 0.5.0 features, and 54 0.6.0 features). CLI tests spawn
 subprocesses using `sys.executable`, so they work inside a virtual
-environment.
+environment. 0.6.1 changes no production behavior; its test updates cover the
+new version metadata and include the Windows/macOS path-alias and CPython 3.12
+no-I/O portability fixes.
 
 Quality-gate tools (all stdlib-only):
 
@@ -98,7 +100,7 @@ python main.py run examples/stdlib/math.ak
 python main.py run examples/stdlib/time.ak
 python main.py run examples/stdlib/json.ak
 python -m akuupy --version
-python -m compileall -q akuupy tests main.py
+python -m compileall -q akuupy tests tools main.py
 ```
 
 All 20 bundled `.ak` files must pass `check`; the 19 standalone runnable

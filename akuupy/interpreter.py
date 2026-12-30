@@ -2000,7 +2000,7 @@ class Interpreter:
             if namespace is None:
                 self._runtime_error(
                     "ModuleNotFoundError",
-                    f"Module-ka '{name}' lagama helin stdlib-ka la oggolaaday ee AkuuPy 0.6.0.",
+                    f"Module-ka '{name}' lagama helin stdlib-ka la oggolaaday ee AkuuPy 0.6.1.",
                 )
             assert namespace is not None
             self._stdlib_modules[name] = namespace

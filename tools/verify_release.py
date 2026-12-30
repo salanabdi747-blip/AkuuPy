@@ -51,6 +51,7 @@ REQUIRED_FILES = (
     "CONTRIBUTING.md",
     "docs/RELEASE_CHECKLIST.md",
     "docs/roadmap/AkuuPy-0.6.0-PLAN.md",
+    "docs/roadmap/AkuuPy-0.6.1-PLAN.md",
     "tests/__init__.py",
     "tests/test_v06_features.py",
     ".github/workflows/ci.yml",
