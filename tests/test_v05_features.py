@@ -66,6 +66,34 @@ def run_main(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _cwd_only_stat_guard():
+    """Reject os.stat calls except canonicalizing the current directory.
+
+    CPython 3.12 ``Path.resolve()`` calls ``stat()`` on the resolved working
+    directory during interpreter root setup; newer versions do not.  This
+    keeps the stdlib I/O guards strict while allowing that pre-existing
+    runtime canonicalization step.
+    """
+    real_stat = os.stat
+    allowed = {
+        os.path.normcase(os.path.abspath(os.getcwd())),
+        os.path.normcase(os.path.realpath(os.getcwd())),
+    }
+
+    def guarded_stat(path, *args, **kwargs):
+        try:
+            candidate = os.path.normcase(
+                os.path.abspath(os.fsdecode(os.fspath(path)))
+            )
+        except TypeError:
+            candidate = None
+        if candidate in allowed:
+            return real_stat(path, *args, **kwargs)
+        raise AssertionError("stat must not be called")
+
+    return guarded_stat
+
+
 def _iso_from_datetime(value: datetime) -> str:
     """Test-side ISO second-precision formatter (not production code)."""
 
@@ -5057,12 +5085,12 @@ class V05JsonSecurityTests(V05TestCase):
         stringify = module.exports["stringify"]
         self.assertIsInstance(parse, BuiltinFunction)
         self.assertIsInstance(stringify, BuiltinFunction)
+        stat_guard = _cwd_only_stat_guard()
         with contextlib.ExitStack() as stack:
             for target, name in (
                 (builtins, "open"),
                 (io, "open"),
                 (os, "open"),
-                (os, "stat"),
                 (os, "listdir"),
                 (socket, "socket"),
                 (socket, "create_connection"),
@@ -5074,6 +5102,9 @@ class V05JsonSecurityTests(V05TestCase):
                         side_effect=AssertionError(f"{name} must not be called"),
                     )
                 )
+            stack.enter_context(
+                mock.patch.object(os, "stat", side_effect=stat_guard)
+            )
             interpreter.run(
                 "soo_geli stdlib.json as j\n"
                 "x = j.parse('{\"a\": [1, 2, true, null]}')\n"
@@ -5806,12 +5837,12 @@ class V05DeferredAbsenceTests(V05TestCase):
         interpreter, stdout = self.make_interpreter(
             stdlib_policy=StdlibPolicy(clock=lambda: fixed),
         )
+        stat_guard = _cwd_only_stat_guard()
         with contextlib.ExitStack() as stack:
             for target, name in (
                 (builtins, "open"),
                 (io, "open"),
                 (os, "open"),
-                (os, "stat"),
                 (os, "listdir"),
                 (os, "scandir"),
                 (os, "system"),
@@ -5829,6 +5860,9 @@ class V05DeferredAbsenceTests(V05TestCase):
                         side_effect=AssertionError(f"{name} must not be called"),
                     )
                 )
+            stack.enter_context(
+                mock.patch.object(os, "stat", side_effect=stat_guard)
+            )
             interpreter.run(source, filename="<test>")
         output = stdout.getvalue()
         self.assertEqual(
